@@ -63,6 +63,7 @@ const state = {
   rateHz: 60,
   editZones: false,
   autoImpulse: false,
+  pulseBpm: 25,
   routes: [
     { source: 'x', dest: 'pitchBend', curve: 'linear' },
     { source: 'y', dest: 'cc74', curve: 'exp' },
@@ -98,6 +99,7 @@ const btnAutoImpulse = document.getElementById('btn-auto-impulse');
 const btnExport = document.getElementById('btn-export');
 const btnReset = document.getElementById('btn-reset-scene');
 const btnEditZones = document.getElementById('btn-edit-zones');
+const btnClearZones = document.getElementById('btn-clear-zones');
 const btnMonitorToggle = document.getElementById('btn-monitor-toggle');
 const selDemoPreset = document.getElementById('sel-demo-preset');
 const selScene = document.getElementById('sel-scene');
@@ -109,10 +111,12 @@ const rngGrav = document.getElementById('rng-grav');
 const rngDamp = document.getElementById('rng-damp');
 const rngSlew = document.getElementById('rng-slew');
 const rngRate = document.getElementById('rng-rate');
+const rngPulseBpm = document.getElementById('rng-pulse-bpm');
 const valGrav = document.getElementById('val-grav');
 const valDamp = document.getElementById('val-damp');
 const valSlew = document.getElementById('val-slew');
 const valRate = document.getElementById('val-rate');
+const valPulseBpm = document.getElementById('val-pulse-bpm');
 const matrixRowsEl = document.getElementById('matrix-rows');
 
 const midiBus = new MidiMpeBus({
@@ -255,7 +259,8 @@ function tick(nowMs) {
   const dt = (nowMs - lastFrameMs) / 1000;
   lastFrameMs = nowMs;
 
-  if (state.autoImpulse && nowMs - lastAutoImpulseMs >= 2400) {
+  const pulseIntervalMs = 60000 / Math.max(15, state.pulseBpm);
+  if (state.autoImpulse && nowMs - lastAutoImpulseMs >= pulseIntervalMs) {
     lastAutoImpulseMs = nowMs;
     engine.applyImpulse(0.75);
   }
@@ -331,6 +336,16 @@ window.addEventListener('keydown', (ev) => {
   else if (ev.key.toLowerCase() === 'p') { midiBus.sendAllNotesOff(); elBadge.textContent = 'Panic: All Notes Off'; }
 });
 
+btnClearZones?.addEventListener('click', () => {
+  engine.zones = [];
+  elBadge.textContent = 'Zonas limpas';
+});
+
+rngPulseBpm?.addEventListener('input', () => {
+  state.pulseBpm = Number(rngPulseBpm.value) || 25;
+  if (valPulseBpm) valPulseBpm.textContent = `${state.pulseBpm} BPM`;
+});
+
 btnEditZones.addEventListener('click', () => {
   state.editZones = !state.editZones;
   btnEditZones.classList.toggle('is-active', state.editZones);
@@ -353,7 +368,7 @@ btnExport.addEventListener('click', () => {
   const patch = {
     schema: 'sayrpack/v3',
     app: APP_SLUG,
-    version: '0.5.0-beta',
+    version: '0.6.0-beta',
     scene: engine.scene,
     gravity: engine.gravity,
     damping: engine.damping,
@@ -391,4 +406,4 @@ inpPatch.addEventListener('change', async (ev) => {
 
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] v0.5.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.6.0-beta standalone pronto.`);
