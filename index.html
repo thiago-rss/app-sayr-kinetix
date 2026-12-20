@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-sayr-theme="damascus_oud" data-shape="fluid" data-color-scheme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -9,107 +9,143 @@
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
+  <div class="sayr-mist" aria-hidden="true"></div>
+
   <header class="app-header" data-sayr-header>
     <div class="brand">
-      <span class="app-title">Sayr Kinetix</span>
+      <svg class="brand-rosette" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <polygon points="16.5,4 31.5,4 44,16.5 44,31.5 31.5,44 16.5,44 4,31.5 4,16.5" stroke="currentColor" stroke-width="1.5" opacity="0.85" />
+        <polygon points="24,8 35.3,12.7 40,24 35.3,35.3 24,40 12.7,35.3 8,24 12.7,12.7" stroke="currentColor" stroke-width="1.1" opacity="0.45" />
+        <path d="M13.5 25 C16.8 14.5, 22.2 14.5, 24 24 C25.8 33.5, 31.2 33.5, 34.5 23" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <div class="brand-meta">
+        <span class="brand-kicker">Sayr Lab</span>
+        <span class="app-title">Sayr Kinetix</span>
+      </div>
       <span id="midi-badge" class="status-pill">Preview Interno</span>
     </div>
     <div class="header-actions">
-      <button id="btn-audio-toggle" type="button">Iniciar Áudio</button>
+      <button id="btn-audio-toggle" type="button" class="is-primary">Iniciar Áudio</button>
       <button id="btn-panic" type="button" title="All Notes Off (CC123)">Panic</button>
       <button id="btn-export" type="button">Salvar Patch</button>
+      <button id="btn-stage-focus" type="button" aria-pressed="false" title="Modo Foco (ocultar deck)">Foco</button>
+      <button id="btn-appearance" type="button" aria-expanded="false" aria-controls="appearance-popover" title="Paleta e Arquitetura Sayr">◈</button>
+      <div id="appearance-popover" class="appearance-popover" hidden>
+        <span class="pop-kicker">Atelier · Aparência</span>
+        <label class="pop-field">
+          <span>Paleta WCAG</span>
+          <select id="sel-sayr-theme" aria-label="Paleta visual Sayr"></select>
+        </label>
+        <label class="pop-field">
+          <span>Arquitetura</span>
+          <select id="sel-sayr-shape" aria-label="Arquitetura de forma Sayr"></select>
+        </label>
+      </div>
     </div>
   </header>
 
   <main class="stage">
-    <canvas id="primary-canvas" aria-label="Superfície cinética interativa"></canvas>
+    <div class="stage-shell">
+      <canvas id="primary-canvas" aria-label="Superfície cinética interativa"></canvas>
+    </div>
 
     <section id="controls-panel" class="controls-panel" aria-label="Matriz MIDI/MPE e Física">
-      <div class="toolbar-row">
-        <select id="sel-demo-preset" aria-label="Presets de demonstração">
-          <option value="">Presets Demo (Áudio Pronto)…</option>
-          <option value="pendulum-microtonal">Demo: Pêndulo Microtonal 24-TET</option>
-          <option value="orbit-drone">Demo: Órbita Gravitacional (Drone)</option>
-          <option value="particles-percussive">Demo: Câmara Percussiva (Colisões)</option>
-        </select>
-        <select id="sel-scene" aria-label="Cena física">
-          <option value="pendulum">Pêndulo Duplo</option>
-          <option value="orbit">Órbita Gravitacional (3 corpos)</option>
-          <option value="particles">Câmara de Partículas</option>
-        </select>
-        <select id="sel-kinetix-sample" aria-label="Amostra WAV para disparo de colisões">
-          <option value="">Sampler .WAV: Desligado</option>
-          <option value="kinetix-pluck-c3.wav:48">WAV: Corda Dedilhada (C3)</option>
-          <option value="kinetix-bell-c4.wav:60">WAV: Sino Modal (C4)</option>
-        </select>
-        <select id="sel-midi-out" aria-label="Porta MIDI de saída">
-          <option value="">Synth Interno (Fallback)</option>
-        </select>
-        <select id="sel-scale" aria-label="Quantização de escala">
-          <option value="pentatonic">Pentatônica</option>
-          <option value="chromatic">Cromática</option>
-          <option value="dorian">Dórica</option>
-          <option value="neutral24">24-TET (3ª e 7ª neutras)</option>
-          <option value="modal24">24-TET (2ª neutra)</option>
-          <option value="aug2_24">24-TET (2ª aumentada)</option>
-          <option value="dim4_24">24-TET (4ª diminuta)</option>
-        </select>
-        <select id="sel-root" aria-label="Nota fundamental">
-          <option value="36">Base: C2</option>
-          <option value="45">Base: A2</option>
-          <option value="48" selected>Base: C3</option>
-          <option value="50">Base: D3</option>
-          <option value="52">Base: E3</option>
-        </select>
-        <button id="btn-impulse" type="button">Impulso</button>
-        <button id="btn-auto-impulse" type="button" aria-pressed="false">Auto-Pulso</button>
-        <button id="btn-edit-zones" type="button" aria-pressed="false">Editar Zonas</button>
-        <button id="btn-clear-zones" type="button">Limpar Zonas</button>
-        <button id="btn-rand-matrix" type="button">Aleatorizar Matriz</button>
-        <button id="btn-reset-scene" type="button">Reiniciar</button>
-        <button id="btn-monitor-toggle" type="button" aria-expanded="false">Monitor MIDI</button>
-        <label class="file-btn">
-          Carregar Patch
-          <input id="inp-patch-file" type="file" accept=".json,.sayrpack" hidden />
-        </label>
+      <div class="deck-head">
+        <div class="deck-tabs" role="tablist" aria-label="Seções do deck">
+          <button type="button" class="deck-tab is-active" role="tab" aria-selected="true" data-deck-tab="physics">Física &amp; Escala</button>
+          <button type="button" class="deck-tab" role="tab" aria-selected="false" data-deck-tab="matrix">Matriz MPE &amp; MIDI</button>
+        </div>
+        <div class="deck-quick-group">
+          <select id="sel-demo-preset" aria-label="Presets de demonstração">
+            <option value="">Presets Demo (Áudio Pronto)…</option>
+            <option value="pendulum-microtonal">Demo: Pêndulo Microtonal 24-TET</option>
+            <option value="orbit-drone">Demo: Órbita Gravitacional (Drone)</option>
+            <option value="particles-percussive">Demo: Câmara Percussiva (Colisões)</option>
+          </select>
+          <select id="sel-kinetix-sample" aria-label="Amostra WAV para disparo de colisões">
+            <option value="">Sampler .WAV: Desligado</option>
+            <option value="kinetix-pluck-c3.wav:48">WAV: Corda Dedilhada (C3)</option>
+            <option value="kinetix-bell-c4.wav:60">WAV: Sino Modal (C4)</option>
+          </select>
+        </div>
       </div>
 
-      <div id="midi-monitor" class="midi-monitor" hidden>
-        <span id="mon-rate">0 msg/s</span>
-        <span id="mon-last">Aguardando eventos MIDI/MPE...</span>
+      <div class="deck-panel" data-deck-panel="physics">
+        <div class="toolbar-row">
+          <div class="cluster">
+            <span class="cluster-lbl">Cena</span>
+            <select id="sel-scene" aria-label="Cena física">
+              <option value="pendulum">Pêndulo Duplo</option>
+              <option value="orbit">Órbita Gravitacional (3 corpos)</option>
+              <option value="particles">Câmara de Partículas</option>
+            </select>
+            <button id="btn-impulse" type="button">Impulso</button>
+            <button id="btn-auto-impulse" type="button" aria-pressed="false">Auto-Pulso</button>
+            <button id="btn-reset-scene" type="button">Reiniciar</button>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Afinação</span>
+            <select id="sel-scale" aria-label="Quantização de escala">
+              <option value="pentatonic">Pentatônica</option>
+              <option value="chromatic">Cromática</option>
+              <option value="dorian">Dórica</option>
+              <option value="neutral24">24-TET (3ª e 7ª neutras)</option>
+              <option value="modal24">24-TET (2ª neutra)</option>
+              <option value="aug2_24">24-TET (2ª aumentada)</option>
+              <option value="dim4_24">24-TET (4ª diminuta)</option>
+            </select>
+            <select id="sel-root" aria-label="Nota fundamental">
+              <option value="36">Base: C2</option>
+              <option value="45">Base: A2</option>
+              <option value="48" selected>Base: C3</option>
+              <option value="50">Base: D3</option>
+              <option value="52">Base: E3</option>
+            </select>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Zonas</span>
+            <button id="btn-edit-zones" type="button" aria-pressed="false">Editar Zonas</button>
+            <button id="btn-clear-zones" type="button">Limpar Zonas</button>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <label class="ctrl"><span>Gravidade <strong id="val-grav">1.00</strong></span><input id="rng-grav" type="range" min="0.2" max="2.5" step="0.05" value="1.0" /></label>
+          <label class="ctrl"><span>Atrito / Damping <strong id="val-damp">8%</strong></span><input id="rng-damp" type="range" min="0" max="100" step="2" value="8" /></label>
+          <label class="ctrl"><span>Suavização (Slew) <strong id="val-slew">0.25</strong></span><input id="rng-slew" type="range" min="0.05" max="0.95" step="0.05" value="0.25" /></label>
+          <label class="ctrl"><span>Taxa MIDI <strong id="val-rate">60 Hz</strong></span><input id="rng-rate" type="range" min="30" max="100" step="5" value="60" /></label>
+          <label class="ctrl"><span>Auto-Pulso <strong id="val-pulse-bpm">25 BPM</strong></span><input id="rng-pulse-bpm" type="range" min="15" max="140" step="5" value="25" /></label>
+          <label class="ctrl"><span>Release Synth <strong id="val-release">0.45s</strong></span><input id="rng-release" type="range" min="0.08" max="2.5" step="0.04" value="0.45" /></label>
+        </div>
       </div>
 
-      <div class="controls-grid">
-        <label class="ctrl">
-          <span>Gravidade: <strong id="val-grav">1.00</strong></span>
-          <input id="rng-grav" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
-        </label>
-        <label class="ctrl">
-          <span>Atrito / Damping: <strong id="val-damp">8%</strong></span>
-          <input id="rng-damp" type="range" min="0" max="100" step="2" value="8" />
-        </label>
-        <label class="ctrl">
-          <span>Suavização (Slew): <strong id="val-slew">0.25</strong></span>
-          <input id="rng-slew" type="range" min="0.05" max="0.95" step="0.05" value="0.25" />
-        </label>
-        <label class="ctrl">
-          <span>Taxa MIDI: <strong id="val-rate">60 Hz</strong></span>
-          <input id="rng-rate" type="range" min="30" max="100" step="5" value="60" />
-        </label>
-        <label class="ctrl">
-          <span>Auto-Pulso: <strong id="val-pulse-bpm">25 BPM</strong></span>
-          <input id="rng-pulse-bpm" type="range" min="15" max="140" step="5" value="25" />
-        </label>
-        <label class="ctrl">
-          <span>Release Synth: <strong id="val-release">0.45s</strong></span>
-          <input id="rng-release" type="range" min="0.08" max="2.5" step="0.04" value="0.45" />
-        </label>
-      </div>
+      <div class="deck-panel" data-deck-panel="matrix" hidden>
+        <div class="toolbar-row">
+          <div class="cluster">
+            <span class="cluster-lbl">Saída MIDI</span>
+            <select id="sel-midi-out" aria-label="Porta MIDI de saída">
+              <option value="">Synth Interno (Fallback)</option>
+            </select>
+            <button id="btn-monitor-toggle" type="button" aria-expanded="false">Monitor MIDI</button>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Roteamento &amp; Patch</span>
+            <button id="btn-rand-matrix" type="button">Aleatorizar Matriz</button>
+            <label class="file-btn">Carregar Patch<input id="inp-patch-file" type="file" accept=".json,.sayrpack" hidden /></label>
+          </div>
+        </div>
 
-      <div id="matrix-rows" class="matrix-rows" aria-label="Matriz de modulação"></div>
+        <div id="midi-monitor" class="midi-monitor" hidden>
+          <span id="mon-rate">0 msg/s</span>
+          <span id="mon-last">Aguardando eventos MIDI/MPE...</span>
+        </div>
+
+        <div id="matrix-rows" class="matrix-rows" aria-label="Matriz de modulação"></div>
+      </div>
     </section>
   </main>
 
+  <button id="btn-zen-exit" type="button" class="zen-exit-pill is-primary" hidden>Sair do Foco (Esc)</button>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

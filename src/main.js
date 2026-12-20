@@ -1,3 +1,4 @@
+import { initSayrShell } from './ui/sayr-shell.js';
 import { MidiMpeBus } from './core/midi-mpe-bus.js';
 import { triggerBlobDownload } from './core/file-download.js';
 import { KinetixPhysicsEngine } from './dsp/physics-engine.js';
@@ -494,3 +495,5 @@ document.getElementById('controls-panel')?.addEventListener('change', scheduleSa
 buildMatrixUI();
 requestAnimationFrame(tick);
 console.info(`[${APP_SLUG}] v0.9.0-rc1 standalone pronto.`);
+
+initSayrShell();
