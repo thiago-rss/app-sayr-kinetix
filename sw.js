@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sayr-kinetix-';
-const CACHE_NAME = 'sayr-kinetix-v7';
+const CACHE_NAME = 'sayr-kinetix-v8';
 const PRECACHE_URLS = [
   './',
   './index.html',

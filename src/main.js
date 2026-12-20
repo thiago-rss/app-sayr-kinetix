@@ -64,6 +64,7 @@ const state = {
   editZones: false,
   autoImpulse: false,
   pulseBpm: 25,
+  releaseSec: 0.45,
   routes: [
     { source: 'x', dest: 'pitchBend', curve: 'linear' },
     { source: 'y', dest: 'cc74', curve: 'exp' },
@@ -99,6 +100,7 @@ const btnPanic = document.getElementById('btn-panic');
 const btnImpulse = document.getElementById('btn-impulse');
 const btnAutoImpulse = document.getElementById('btn-auto-impulse');
 const btnExport = document.getElementById('btn-export');
+const btnRandMatrix = document.getElementById('btn-rand-matrix');
 const btnReset = document.getElementById('btn-reset-scene');
 const btnEditZones = document.getElementById('btn-edit-zones');
 const btnClearZones = document.getElementById('btn-clear-zones');
@@ -115,11 +117,13 @@ const rngDamp = document.getElementById('rng-damp');
 const rngSlew = document.getElementById('rng-slew');
 const rngRate = document.getElementById('rng-rate');
 const rngPulseBpm = document.getElementById('rng-pulse-bpm');
+const rngRelease = document.getElementById('rng-release');
 const valGrav = document.getElementById('val-grav');
 const valDamp = document.getElementById('val-damp');
 const valSlew = document.getElementById('val-slew');
 const valRate = document.getElementById('val-rate');
 const valPulseBpm = document.getElementById('val-pulse-bpm');
+const valRelease = document.getElementById('val-release');
 const matrixRowsEl = document.getElementById('matrix-rows');
 
 const midiBus = new MidiMpeBus({
@@ -227,6 +231,7 @@ async function ensureAudioRunning() {
       numberOfOutputs: 1, outputChannelCount: [2]
     });
     workletNode.connect(audioCtx.destination);
+    workletNode.port.postMessage({ type: 'setRelease', seconds: state.releaseSec });
     triggerMicrotonalNoteOn('drone', 0.5, 48, 0.55, performance.now());
   }
   if (audioCtx.state !== 'running') await audioCtx.resume();
@@ -336,6 +341,23 @@ selDemoPreset.addEventListener('change', () => {
 });
 selScene.addEventListener('change', () => engine.resetScene(selScene.value));
 btnReset.addEventListener('click', () => engine.resetScene(selScene.value));
+btnRandMatrix?.addEventListener('click', () => {
+  const srcs = SOURCES.map((s) => s[0]);
+  const curves = TRANSFER_CURVES.map((c) => c[0]);
+  const dsts = DESTS.map((d) => d[0]);
+  state.routes = [0, 1, 2, 3].map((i) => ({
+    source: srcs[Math.floor(Math.random() * srcs.length)],
+    curve: curves[Math.floor(Math.random() * curves.length)],
+    dest: i === 3 ? 'note' : dsts[i % (dsts.length - 1)]
+  }));
+  buildMatrixUI();
+  elBadge.textContent = 'Matriz aleatorizada';
+});
+rngRelease?.addEventListener('input', () => {
+  state.releaseSec = Number(rngRelease.value) || 0.45;
+  if (valRelease) valRelease.textContent = `${state.releaseSec.toFixed(2)}s`;
+  workletNode?.port.postMessage({ type: 'setRelease', seconds: state.releaseSec });
+});
 selKinetixSample?.addEventListener('change', async () => {
   const val = selKinetixSample.value;
   if (!val) { sampleBuffer = null; elBadge.textContent = 'Sampler WAV desligado'; return; }
@@ -400,7 +422,7 @@ btnExport.addEventListener('click', () => {
   const patch = {
     schema: 'sayrpack/v3',
     app: APP_SLUG,
-    version: '0.7.0-beta',
+    version: '0.8.0-beta',
     scene: engine.scene,
     gravity: engine.gravity,
     damping: engine.damping,
@@ -438,4 +460,4 @@ inpPatch.addEventListener('change', async (ev) => {
 
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] v0.7.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.8.0-beta standalone pronto.`);

@@ -15,6 +15,7 @@ class SayrKinetixProcessor extends AudioWorkletProcessor {
       });
     }
     this.masterGain = 0.28;
+    this.releaseCoeff = 0.0012;
     this.port.onmessage = (ev) => this.handleMessage(ev.data);
   }
 
@@ -43,6 +44,9 @@ class SayrKinetixProcessor extends AudioWorkletProcessor {
     } else if (msg.type === 'cc' && msg.cc === 74) {
       const v = this.findOrAllocVoice(msg.voiceId || 'main');
       v.slide = Math.max(0, Math.min(1, msg.value ?? 0.3));
+    } else if (msg.type === 'setRelease') {
+      const sec = Math.max(0.06, Math.min(3.0, Number(msg.seconds) || 0.45));
+      this.releaseCoeff = Math.min(0.02, 1 - Math.exp(-4.6 / (sec * sampleRate)));
     } else if (msg.type === 'pressure') {
       const v = this.findOrAllocVoice(msg.voiceId || 'main');
       v.pressure = Math.max(0.1, Math.min(1, msg.value ?? 0.5));
@@ -61,7 +65,7 @@ class SayrKinetixProcessor extends AudioWorkletProcessor {
       let sumR = 0;
       for (let idx = 0; idx < MAX_VOICES; idx++) {
         const v = this.voices[idx];
-        v.env += (v.targetEnv - v.env) * (v.targetEnv > v.env ? 0.008 : 0.0012);
+        v.env += (v.targetEnv - v.env) * (v.targetEnv > v.env ? 0.008 : this.releaseCoeff);
         if (v.env < 1e-4) continue;
         const freq = v.baseFreq * v.bendRatio;
         v.phase += freq * twoPiOverSr;
