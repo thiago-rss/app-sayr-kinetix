@@ -422,7 +422,7 @@ btnExport.addEventListener('click', () => {
   const patch = {
     schema: 'sayrpack/v3',
     app: APP_SLUG,
-    version: '0.8.0-beta',
+    version: '0.9.0-rc1',
     scene: engine.scene,
     gravity: engine.gravity,
     damping: engine.damping,
@@ -458,6 +458,39 @@ inpPatch.addEventListener('change', async (ev) => {
   inpPatch.value = '';
 });
 
+const SESSION_KEY = 'sayr-kinetix:session:v1';
+let saveSessionTimer = null;
+function scheduleSaveSession() {
+  clearTimeout(saveSessionTimer);
+  saveSessionTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        scene: engine.scene, gravity: engine.gravity, damping: engine.damping,
+        scale: state.scale, rootNote: state.rootNote, slew: state.slew,
+        rateHz: state.rateHz, pulseBpm: state.pulseBpm, releaseSec: state.releaseSec,
+        routes: state.routes
+      }));
+    } catch { /* ignore */ }
+  }, 300);
+}
+try {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (raw) {
+    const s = JSON.parse(raw);
+    if (s.scene) { selScene.value = s.scene; engine.resetScene(s.scene); }
+    if (typeof s.gravity === 'number') { engine.gravity = s.gravity; rngGrav.value = String(s.gravity); valGrav.textContent = s.gravity.toFixed(2); }
+    if (typeof s.damping === 'number') { engine.damping = s.damping; const pct = Math.round(((1 - s.damping) / 0.012) * 100); rngDamp.value = String(Math.max(0, Math.min(100, pct))); valDamp.textContent = `${rngDamp.value}%`; }
+    if (s.scale && SCALES[s.scale]) { state.scale = s.scale; selScale.value = s.scale; }
+    if (typeof s.rootNote === 'number') { state.rootNote = s.rootNote; selRoot.value = String(s.rootNote); }
+    if (typeof s.slew === 'number') { state.slew = s.slew; rngSlew.value = String(s.slew); valSlew.textContent = s.slew.toFixed(2); }
+    if (typeof s.rateHz === 'number') { state.rateHz = s.rateHz; rngRate.value = String(s.rateHz); valRate.textContent = `${s.rateHz} Hz`; midiBus.setThrottleHz(s.rateHz); }
+    if (typeof s.pulseBpm === 'number' && rngPulseBpm) { state.pulseBpm = s.pulseBpm; rngPulseBpm.value = String(s.pulseBpm); if (valPulseBpm) valPulseBpm.textContent = `${s.pulseBpm} BPM`; }
+    if (typeof s.releaseSec === 'number' && rngRelease) { state.releaseSec = s.releaseSec; rngRelease.value = String(s.releaseSec); if (valRelease) valRelease.textContent = `${s.releaseSec.toFixed(2)}s`; }
+    if (Array.isArray(s.routes) && s.routes.length > 0) state.routes = s.routes.slice(0, 4);
+  }
+} catch { /* ignore */ }
+document.getElementById('controls-panel')?.addEventListener('input', scheduleSaveSession);
+document.getElementById('controls-panel')?.addEventListener('change', scheduleSaveSession);
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] v0.8.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.9.0-rc1 standalone pronto.`);
