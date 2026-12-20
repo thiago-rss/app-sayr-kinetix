@@ -1,8 +1,9 @@
-/* kinetix-canvas.js (v1.4.0) — Planetário Armilar Monumental Sayr Instrumentarium
- * - Componente central de alto impacto: Orrery Armilar 3D inclinado + Roseta Gravitacional de 12 pétalas
+/* kinetix-canvas.js (v1.5.0) — Singularidade Não-Euclidiana & Hiper-Artefato Exótico
+ * - Substitui a estrela simétrica por uma singularidade gravitacional alienígena:
+ *   horizonte de eventos escuro, malha 4D-projetada em nó estranho assimétrico,
+ *   arcos fraturados de lente gravitacional e tentáculos curvos de força que alcançam os corpos
  * - Renderização simultânea de Pêndulos + Órbitas + Partículas mesclados
- * - Linhas de força gravitacional + Onda de choque radial do Excitador Global
- * - Zonas tonais estilizadas como portais harmônicos gravados
+ * - Onda de choque radial do Excitador Global + Portais tonais gravados (0–12 zonas)
  */
 
 function readPalette() {
@@ -15,11 +16,12 @@ function readPalette() {
     ink: g('--text', '#f3e5d0'),
     muted: g('--text-muted', '#bfb3a3'),
     light,
-    ring: light ? 'rgba(28, 23, 18, 0.18)' : 'rgba(243, 229, 208, 0.15)',
-    brassHair: light ? 'rgba(154, 91, 19, 0.42)' : 'rgba(223, 184, 108, 0.40)',
-    arm: light ? 'rgba(28, 23, 18, 0.62)' : 'rgba(243, 229, 208, 0.62)',
-    zoneIdle: light ? 'rgba(28, 23, 18, 0.05)' : 'rgba(255, 255, 255, 0.04)',
-    colors: [g('--accent', '#dfb86c'), '#4cc9f0', g('--accent-2', '#c8a3de'), '#34d399', '#f97316', '#38bdf8', '#fb7185', '#a3e635']
+    voidCore: light ? 'rgba(28, 22, 18, 0.92)' : 'rgba(6, 5, 8, 0.94)',
+    ring: light ? 'rgba(28, 23, 18, 0.14)' : 'rgba(243, 229, 208, 0.12)',
+    brassHair: light ? 'rgba(154, 91, 19, 0.36)' : 'rgba(223, 184, 108, 0.36)',
+    arm: light ? 'rgba(28, 23, 18, 0.60)' : 'rgba(243, 229, 208, 0.58)',
+    zoneIdle: light ? 'rgba(28, 23, 18, 0.045)' : 'rgba(255, 255, 255, 0.035)',
+    colors: [g('--accent', '#dfb86c'), '#7bb8de', g('--accent-2', '#c8a3de'), '#5ea394', '#d98b5f', '#8da6d6', '#c97882', '#a8b878']
   };
 }
 
@@ -77,131 +79,158 @@ export class KinetixCanvasView {
     ctx.rotate(rot);
     ctx.beginPath();
     ctx.moveTo(0, -r);
-    ctx.lineTo(r * 0.72, 0);
+    ctx.lineTo(r * 0.68, 0);
     ctx.lineTo(0, r);
-    ctx.lineTo(-r * 0.72, 0);
+    ctx.lineTo(-r * 0.68, 0);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
-  drawCentralOrrery(ctx, cx, cy, scale, pal, metrics) {
+  /**
+   * Exotic Non-Euclidean Gravitational Singularity & 4D-Projected Hyper-Artifact Core
+   */
+  drawCentralSingularity(ctx, cx, cy, scale, pal, metrics) {
     const energy = metrics.kineticEnergy || 0;
     const shock = this.engine.shockwave || 0;
-    const coreR = Math.max(22, scale * 0.14) * (1 + energy * 0.18 + shock * 0.25);
+    const coreR = Math.max(24, scale * 0.16) * (1 + energy * 0.22 + shock * 0.28);
 
     ctx.save();
-    // 1. Deep Gravitational Well Halo
-    const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, scale * 1.15);
-    aura.addColorStop(0, `${pal.accent}36`);
-    aura.addColorStop(0.26, `${pal.accent2}18`);
-    aura.addColorStop(0.65, `${pal.accent}06`);
+
+    // 1. Deep Abyssal Gravitational Well Halo
+    const aura = ctx.createRadialGradient(cx, cy, coreR * 0.35, cx, cy, scale * 1.18);
+    aura.addColorStop(0, `${pal.accent2}32`);
+    aura.addColorStop(0.22, `${pal.accent}1c`);
+    aura.addColorStop(0.58, `${pal.colors[3]}0a`);
     aura.addColorStop(1, 'transparent');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(cx, cy, scale * 1.15, 0, Math.PI * 2);
+    ctx.arc(cx, cy, scale * 1.18, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Outer Engraved 24-TET Armillary Compass Ring
-    for (const rf of [0.36, 0.64, 0.88, 0.95]) {
+    // 2. Subtle Broken Horizon Arcs (replaces rigid Cartesian bullseye circles)
+    ctx.save();
+    for (let k = 0; k < 6; k++) {
+      const r = scale * (0.42 + k * 0.105);
+      const a0 = this.t * (0.06 + k * 0.018) * (k % 2 === 0 ? 1 : -1) + k * 1.18;
+      const span = 0.55 + (k % 3) * 0.38;
       ctx.beginPath();
-      ctx.arc(cx, cy, scale * rf, 0, Math.PI * 2);
-      ctx.strokeStyle = rf === 0.88 ? pal.brassHair : pal.ring;
-      ctx.lineWidth = rf === 0.88 ? 1.8 : 0.85;
+      ctx.ellipse(cx, cy, r * (1.03 - (k % 2) * 0.06), r * (0.97 + (k % 2) * 0.05), k * 0.48, a0, a0 + span);
+      ctx.strokeStyle = k % 3 === 0 ? pal.brassHair : pal.ring;
+      ctx.globalAlpha = k % 3 === 0 ? 0.52 : 0.32;
+      ctx.lineWidth = k % 3 === 0 ? 1.25 : 0.75;
       ctx.stroke();
     }
+    ctx.restore();
 
-    for (let k = 0; k < 48; k++) {
-      const a = (k / 48) * Math.PI * 2 - Math.PI * 0.5;
-      const isCard = k % 12 === 0;
-      const isSemi = k % 4 === 0;
-      const r0 = scale * (isCard ? 0.82 : isSemi ? 0.85 : 0.87);
-      const r1 = scale * (isCard ? 0.96 : isSemi ? 0.94 : 0.91);
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.strokeStyle = isCard ? pal.accent : isSemi ? pal.accent2 : pal.ring;
-      ctx.globalAlpha = isCard ? 0.85 : isSemi ? 0.52 : 0.35;
-      ctx.lineWidth = isCard ? 1.8 : isSemi ? 1.1 : 0.7;
-      ctx.stroke();
-
-      if (isCard) {
-        ctx.fillStyle = pal.accent;
-        ctx.globalAlpha = 0.9;
-        this.drawDiamond(ctx, cx + Math.cos(a) * scale * 0.99, cy + Math.sin(a) * scale * 0.99, 3.6, a + Math.PI * 0.5);
-      }
-    }
-    ctx.globalAlpha = 1;
-
-    // 3. Tilted 3D Armillary Gyroscope Rings orbiting the Singularity Core
-    const tilts = [
-      { rx: scale * 0.42, ry: scale * 0.16, rot: this.t * 0.24, col: pal.accent, alpha: 0.38 },
-      { rx: scale * 0.36, ry: scale * 0.14, rot: -this.t * 0.32 + 1.05, col: pal.accent2, alpha: 0.34 },
-      { rx: scale * 0.26, ry: scale * 0.11, rot: this.t * 0.44 + 2.1, col: pal.ink, alpha: 0.22 }
+    // 3. Asymmetric 4D-Projected Morphing Hyper-Torus / Strange Attractor Ribbons
+    ctx.save();
+    ctx.translate(cx, cy);
+    const ribbons = [
+      { p: 3, q: 7, rad: coreR * 2.15, col: pal.accent, spd: 0.34, alpha: 0.52, lw: 1.35 },
+      { p: 2, q: 5, rad: coreR * 1.65, col: pal.accent2, spd: -0.46, alpha: 0.48, lw: 1.15 },
+      { p: 5, q: 8, rad: coreR * 1.22, col: pal.colors[3], spd: 0.62, alpha: 0.42, lw: 0.95 }
     ];
-    for (const tr of tilts) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(tr.rot);
+    for (let ri = 0; ri < ribbons.length; ri++) {
+      const rb = ribbons[ri];
+      const segs = 120;
+      const tilt = this.t * rb.spd * 0.5 + ri * 1.04;
+      const ct = Math.cos(tilt);
+      const st = Math.sin(tilt);
       ctx.beginPath();
-      ctx.ellipse(0, 0, tr.rx, tr.ry, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = tr.col;
-      ctx.globalAlpha = tr.alpha + energy * 0.22;
-      ctx.lineWidth = 1.25;
+      for (let s = 0; s <= segs; s++) {
+        const u = (s / segs) * Math.PI * 2;
+        const w4 = Math.sin(rb.q * u + this.t * rb.spd * 2.1 + ri * 2.0);
+        const depth = 0.62 + 0.38 * Math.cos(rb.p * u - this.t * rb.spd * 1.3);
+        const rr = rb.rad * (0.58 + 0.34 * w4 + 0.14 * Math.sin((rb.p + rb.q) * u + this.t));
+        const x3 = Math.cos(u * 2 + this.t * rb.spd) * rr;
+        const y3 = Math.sin(u * 3 - this.t * rb.spd * 0.8) * rr * depth;
+        const px = x3 * ct - y3 * st;
+        const py = x3 * st + y3 * ct;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = rb.col;
+      ctx.globalAlpha = rb.alpha + energy * 0.25;
+      ctx.lineWidth = rb.lw;
+      ctx.stroke();
+    }
+
+    // 4. Fractured Gravitational Lensing Shards orbiting in counter-phase
+    for (let s = 0; s < 5; s++) {
+      const ang = this.t * (0.42 + s * 0.11) * (s % 2 === 0 ? 1 : -1) + s * 1.256;
+      const rx = coreR * (1.35 + s * 0.36);
+      const ry = coreR * (0.56 + (s % 3) * 0.24);
+      const span = 0.32 + (s % 2) * 0.24;
+      ctx.save();
+      ctx.rotate(ang * 0.35 + s * 0.72);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, ang, ang + span);
+      ctx.strokeStyle = s % 2 === 0 ? pal.accent : pal.accent2;
+      ctx.globalAlpha = 0.68 + energy * 0.25;
+      ctx.lineWidth = 2.0 - s * 0.22;
+      ctx.lineCap = 'round';
       ctx.stroke();
 
-      // Luminous node riding the armillary ring
-      const na = this.t * 1.4 + tr.rot;
-      ctx.fillStyle = tr.col;
-      ctx.globalAlpha = 0.85;
+      // Floating shard tip
+      const tx = Math.cos(ang + span) * rx;
+      const ty = Math.sin(ang + span) * ry;
+      ctx.fillStyle = pal.ink;
       ctx.beginPath();
-      ctx.arc(Math.cos(na) * tr.rx, Math.sin(na) * tr.ry, 2.5, 0, Math.PI * 2);
+      ctx.arc(tx, ty, 2.0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 4. Sculpted 12-Petal Gravitational Rosette Core
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(this.t * 0.22);
+    // 5. Event-Horizon Obsidian Void + Chromatic Accretion Rim
+    ctx.globalAlpha = 1;
+    const rim = ctx.createRadialGradient(0, 0, coreR * 0.42, 0, 0, coreR * 0.98);
+    rim.addColorStop(0, pal.voidCore);
+    rim.addColorStop(0.62, pal.voidCore);
+    rim.addColorStop(0.76, pal.accent);
+    rim.addColorStop(0.88, `${pal.accent2}88`);
+    rim.addColorStop(1, 'transparent');
+    ctx.fillStyle = rim;
     ctx.beginPath();
-    for (let i = 0; i <= 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      const r = i % 2 === 0 ? coreR * 1.15 : coreR * 0.52;
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    ctx.arc(0, 0, coreR * 0.98, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner writhing plasma eye slit (asymmetric alien iris)
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const ir = coreR * (0.34 + 0.14 * Math.sin(3 * a + this.t * 1.8) + 0.08 * Math.cos(5 * a - this.t * 2.4));
+      const px = Math.cos(a) * ir;
+      const py = Math.sin(a) * ir * 0.72;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     }
     ctx.closePath();
-    ctx.fillStyle = `${pal.accent}24`;
-    ctx.fill();
     ctx.strokeStyle = pal.accent;
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.1;
     ctx.stroke();
+
     ctx.restore();
 
-    // Inner incandescent singularity pearl
-    const pearl = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 0.9);
-    pearl.addColorStop(0, pal.ink);
-    pearl.addColorStop(0.35, pal.accent);
-    pearl.addColorStop(0.75, `${pal.accent2}66`);
-    pearl.addColorStop(1, 'transparent');
-    ctx.fillStyle = pearl;
-    ctx.beginPath();
-    ctx.arc(cx, cy, coreR * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 5. Global Exciter Radial Shockwaves
+    // 6. Global Exciter Warped Radial Shockwaves
     if (shock > 0.015) {
       for (let k = 0; k < 2; k++) {
         const rr = (1 - shock) * scale * (1.05 + k * 0.28) + coreR;
         ctx.beginPath();
-        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+        for (let s = 0; s <= 64; s++) {
+          const a = (s / 64) * Math.PI * 2;
+          const wobble = 1 + 0.06 * Math.sin(5 * a + this.t * 6 + k);
+          const x = cx + Math.cos(a) * rr * wobble;
+          const y = cy + Math.sin(a) * rr * wobble;
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
         ctx.strokeStyle = k === 0 ? pal.accent : pal.accent2;
-        ctx.globalAlpha = shock * (k === 0 ? 0.75 : 0.45);
-        ctx.lineWidth = k === 0 ? 2.4 : 1.4;
+        ctx.globalAlpha = shock * (k === 0 ? 0.78 : 0.45);
+        ctx.lineWidth = k === 0 ? 2.2 : 1.3;
         ctx.stroke();
       }
     }
@@ -228,10 +257,10 @@ export class KinetixCanvasView {
     const scale = Math.min(w, h) * 0.44;
     const editZones = this.isZoneEditMode();
 
-    // Central Monumental Armillary Orrery
-    this.drawCentralOrrery(ctx, cx, cy, scale, pal, metrics);
+    // Central Exotic Gravitational Singularity
+    this.drawCentralSingularity(ctx, cx, cy, scale, pal, metrics);
 
-    // Gravitational Force Filaments connecting Central Singularity to active bodies
+    // Organic Curved Gravitational Plasma Tendrils reaching toward moving bodies
     ctx.save();
     for (let i = 0; i < Math.min(12, points.length); i++) {
       const pt = points[i];
@@ -239,12 +268,14 @@ export class KinetixCanvasView {
       const py = cy + pt.y * scale;
       const dist = Math.hypot(pt.x, pt.y);
       const col = pal.colors[i % pal.colors.length];
+      const midX = (cx + px) * 0.5 + Math.sin(this.t * 1.9 + i * 2.1) * 28;
+      const midY = (cy + py) * 0.5 + Math.cos(this.t * 1.5 + i * 1.7) * 28;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.lineTo(px, py);
+      ctx.quadraticCurveTo(midX, midY, px, py);
       ctx.strokeStyle = col;
-      ctx.globalAlpha = Math.max(0.05, 0.22 - dist * 0.16);
-      ctx.lineWidth = 0.85;
+      ctx.globalAlpha = Math.max(0.06, 0.28 - dist * 0.16);
+      ctx.lineWidth = 0.95;
       ctx.stroke();
     }
     ctx.restore();
@@ -263,7 +294,6 @@ export class KinetixCanvasView {
       ctx.fill();
       ctx.globalAlpha = 1;
 
-      // Double engraved portal rim
       ctx.strokeStyle = z.active ? pal.accent : editZones ? pal.accent2 : pal.brassHair;
       ctx.lineWidth = z.active || editZones ? 2.1 : 1.2;
       ctx.stroke();
@@ -316,21 +346,19 @@ export class KinetixCanvasView {
           else ctx.lineTo(px, py);
         });
         ctx.strokeStyle = pal.arm;
-        ctx.lineWidth = 2.1;
+        ctx.lineWidth = 2.0;
         ctx.stroke();
 
-        // Brass pivot jewel
         const pv = chain[0];
         ctx.fillStyle = pal.accent;
-        this.drawDiamond(ctx, cx + pv.x * scale, cy + pv.y * scale, 5.5, 0);
+        this.drawDiamond(ctx, cx + pv.x * scale, cy + pv.y * scale, 5.2, 0);
 
-        // Articulated sculptural weights
         for (let i = 1; i < chain.length; i++) {
           const n = chain[i];
           const isTip = i === chain.length - 1;
           const px = cx + n.x * scale;
           const py = cy + n.y * scale;
-          const r = isTip ? 9 : 5.5;
+          const r = isTip ? 8.8 : 5.4;
           ctx.beginPath();
           ctx.arc(px, py, r + 3.5, 0, Math.PI * 2);
           ctx.strokeStyle = col;
@@ -343,7 +371,7 @@ export class KinetixCanvasView {
           ctx.fillStyle = col;
           ctx.fill();
           ctx.beginPath();
-          ctx.arc(px, py, r * 0.38, 0, Math.PI * 2);
+          ctx.arc(px, py, r * 0.36, 0, Math.PI * 2);
           ctx.fillStyle = pal.ink;
           ctx.fill();
         }
@@ -357,7 +385,7 @@ export class KinetixCanvasView {
         const col = pal.colors[(idx + 1) % pal.colors.length];
         const px = cx + b.x * scale;
         const py = cy + b.y * scale;
-        const rad = 7.8;
+        const rad = 7.6;
         ctx.save();
         ctx.beginPath();
         ctx.arc(px, py, rad + 4, 0, Math.PI * 2);
@@ -369,7 +397,7 @@ export class KinetixCanvasView {
         ctx.fillStyle = col;
         this.drawDiamond(ctx, px, py, rad * 1.15, this.t * 1.2 + idx);
         ctx.beginPath();
-        ctx.arc(px, py, rad * 0.36, 0, Math.PI * 2);
+        ctx.arc(px, py, rad * 0.34, 0, Math.PI * 2);
         ctx.fillStyle = pal.ink;
         ctx.fill();
         ctx.restore();
@@ -382,7 +410,7 @@ export class KinetixCanvasView {
         const col = pal.colors[(idx + 3) % pal.colors.length];
         const px = cx + pt.x * scale;
         const py = cy + pt.y * scale;
-        const rad = Math.max(5.0, pt.r * scale * 0.85);
+        const rad = Math.max(4.8, pt.r * scale * 0.85);
         ctx.save();
         ctx.beginPath();
         ctx.arc(px, py, rad + 2.5, 0, Math.PI * 2);
@@ -396,7 +424,7 @@ export class KinetixCanvasView {
         ctx.fillStyle = col;
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(px, py, rad * 0.34, 0, Math.PI * 2);
+        ctx.arc(px, py, rad * 0.32, 0, Math.PI * 2);
         ctx.fillStyle = pal.ink;
         ctx.fill();
         ctx.restore();
