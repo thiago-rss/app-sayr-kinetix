@@ -1,6 +1,6 @@
 {
   "name": "app-sayr-kinetix",
-  "version": "0.7.0-beta",
+  "version": "0.7.1-beta",
   "private": true,
   "type": "module",
   "description": "Sayr Kinetix — Superfície cinética e matriz MIDI/MPE standalone",
