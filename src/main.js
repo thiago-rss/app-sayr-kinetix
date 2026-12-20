@@ -23,7 +23,9 @@ export const SCALES = {
   pentatonic: [0, 2, 4, 7, 9],
   dorian: [0, 2, 3, 5, 7, 9, 10],
   neutral24: [0, 2, 3.5, 5, 7, 9, 10.5],
-  modal24: [0, 1.5, 3, 5, 7, 8, 10]
+  modal24: [0, 1.5, 3, 5, 7, 8, 10],
+  aug2_24: [0, 1, 4, 5, 7, 8, 10],
+  dim4_24: [0, 1.5, 3, 4, 7, 8, 10]
 };
 
 export function quantizeMicrotonalPitch(norm01, scaleName = 'pentatonic', baseNote = 48, bendRangeSemis = 48) {
@@ -60,6 +62,7 @@ const state = {
   slew: 0.25,
   rateHz: 60,
   editZones: false,
+  autoImpulse: false,
   routes: [
     { source: 'x', dest: 'pitchBend', curve: 'linear' },
     { source: 'y', dest: 'cc74', curve: 'exp' },
@@ -73,6 +76,7 @@ let audioCtx = null;
 let workletNode = null;
 let lastFrameMs = performance.now();
 let lastCollisionNoteMs = 0;
+let lastAutoImpulseMs = 0;
 let msgCountWindow = 0;
 let lastMonitorTickMs = performance.now();
 
@@ -90,6 +94,7 @@ const elMonLast = document.getElementById('mon-last');
 const btnAudio = document.getElementById('btn-audio-toggle');
 const btnPanic = document.getElementById('btn-panic');
 const btnImpulse = document.getElementById('btn-impulse');
+const btnAutoImpulse = document.getElementById('btn-auto-impulse');
 const btnExport = document.getElementById('btn-export');
 const btnReset = document.getElementById('btn-reset-scene');
 const btnEditZones = document.getElementById('btn-edit-zones');
@@ -250,6 +255,10 @@ function tick(nowMs) {
   const dt = (nowMs - lastFrameMs) / 1000;
   lastFrameMs = nowMs;
 
+  if (state.autoImpulse && nowMs - lastAutoImpulseMs >= 2400) {
+    lastAutoImpulseMs = nowMs;
+    engine.applyImpulse(0.75);
+  }
   const { metrics, points, zoneEvents } = engine.step(dt);
   canvasView.draw(points, metrics);
 
@@ -295,6 +304,12 @@ btnPanic.addEventListener('click', () => {
   elBadge.textContent = 'Panic: All Notes Off';
 });
 btnImpulse.addEventListener('click', () => engine.applyImpulse(1.0));
+btnAutoImpulse?.addEventListener('click', () => {
+  state.autoImpulse = !state.autoImpulse;
+  btnAutoImpulse.classList.toggle('is-active', state.autoImpulse);
+  btnAutoImpulse.setAttribute('aria-pressed', String(state.autoImpulse));
+  if (state.autoImpulse) { lastAutoImpulseMs = performance.now(); engine.applyImpulse(0.75); }
+});
 selDemoPreset.addEventListener('change', () => {
   if (selDemoPreset.value) applyDemoPreset(selDemoPreset.value);
 });
@@ -338,10 +353,12 @@ btnExport.addEventListener('click', () => {
   const patch = {
     schema: 'sayrpack/v3',
     app: APP_SLUG,
-    version: '0.3.0-beta',
+    version: '0.5.0-beta',
     scene: engine.scene,
     gravity: engine.gravity,
+    damping: engine.damping,
     scale: state.scale,
+    rootNote: state.rootNote,
     slew: state.slew,
     rateHz: state.rateHz,
     zones: engine.zones.map(({ x, y, r, noteOffset }) => ({ x, y, r, noteOffset })),
@@ -358,6 +375,8 @@ inpPatch.addEventListener('change', async (ev) => {
     if (parsed.scene) { selScene.value = parsed.scene; engine.resetScene(parsed.scene); }
     if (typeof parsed.gravity === 'number') { engine.gravity = parsed.gravity; rngGrav.value = String(parsed.gravity); valGrav.textContent = parsed.gravity.toFixed(2); }
     if (parsed.scale && SCALES[parsed.scale]) { state.scale = parsed.scale; selScale.value = parsed.scale; }
+    if (typeof parsed.rootNote === 'number') { state.rootNote = parsed.rootNote; selRoot.value = String(parsed.rootNote); }
+    if (typeof parsed.damping === 'number') { engine.damping = parsed.damping; const pct = Math.round(((1 - parsed.damping) / 0.012) * 100); rngDamp.value = String(Math.max(0, Math.min(100, pct))); valDamp.textContent = `${rngDamp.value}%`; }
     if (typeof parsed.slew === 'number') { state.slew = parsed.slew; rngSlew.value = String(parsed.slew); valSlew.textContent = parsed.slew.toFixed(2); }
     if (typeof parsed.rateHz === 'number') { state.rateHz = parsed.rateHz; rngRate.value = String(parsed.rateHz); valRate.textContent = `${parsed.rateHz} Hz`; midiBus.setThrottleHz(parsed.rateHz); }
     if (Array.isArray(parsed.zones) && parsed.zones.length > 0) {
@@ -372,4 +391,4 @@ inpPatch.addEventListener('change', async (ev) => {
 
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] v0.3.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.5.0-beta standalone pronto.`);
