@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
-  <title>Sayr Kinetix — Modulação Cinética MIDI/MPE</title>
+  <title>Sayr Kinetix — Instrumento Cinético &amp; Matriz MIDI/MPE</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
@@ -22,7 +22,7 @@
         <span class="brand-kicker">Sayr Lab</span>
         <span class="app-title">Sayr Kinetix</span>
       </div>
-      <span id="midi-badge" class="status-pill">Preview Interno</span>
+      <span id="midi-badge" class="status-pill">Synth Interno</span>
     </div>
     <div class="header-actions">
       <button id="btn-audio-toggle" type="button" class="is-primary">Iniciar Áudio</button>
@@ -49,10 +49,10 @@
       <canvas id="primary-canvas" aria-label="Superfície cinética interativa"></canvas>
     </div>
 
-    <section id="controls-panel" class="controls-panel" aria-label="Matriz MIDI/MPE e Física">
+    <section id="controls-panel" class="controls-panel" aria-label="Sintetizador, Física e Matriz MIDI/MPE">
       <div class="deck-head">
         <div class="deck-tabs" role="tablist" aria-label="Seções do deck">
-          <button type="button" class="deck-tab is-active" role="tab" aria-selected="true" data-deck-tab="physics">Física &amp; Escala</button>
+          <button type="button" class="deck-tab is-active" role="tab" aria-selected="true" data-deck-tab="physics">Synth, Física &amp; Modulação</button>
           <button type="button" class="deck-tab" role="tab" aria-selected="false" data-deck-tab="matrix">Matriz MPE &amp; MIDI</button>
         </div>
         <div class="deck-quick-group">
@@ -74,14 +74,22 @@
         <div class="toolbar-row">
           <div class="cluster">
             <span class="cluster-lbl">Cena</span>
-            <select id="sel-scene" aria-label="Cena física">
-              <option value="pendulum">Pêndulo Duplo</option>
-              <option value="orbit">Órbita Gravitacional (3 corpos)</option>
-              <option value="particles">Câmara de Partículas</option>
-            </select>
+            <div id="scene-pills" class="chip-group" role="group" aria-label="Cena física">
+              <button type="button" data-scene="pendulum" class="is-active">Pêndulo</button>
+              <button type="button" data-scene="orbit">Órbita</button>
+              <button type="button" data-scene="particles">Partículas</button>
+            </div>
             <button id="btn-impulse" type="button">Impulso</button>
             <button id="btn-auto-impulse" type="button" aria-pressed="false">Auto-Pulso</button>
             <button id="btn-reset-scene" type="button">Reiniciar</button>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Motor Synth</span>
+            <div id="engine-pills" class="chip-group" role="group" aria-label="Motor de síntese interno">
+              <button type="button" data-engine="karplus" class="is-active">Corda Física</button>
+              <button type="button" data-engine="fm">FM Orgânico</button>
+              <button type="button" data-engine="pad">Pad Filtro</button>
+            </div>
           </div>
           <div class="cluster">
             <span class="cluster-lbl">Afinação</span>
@@ -95,27 +103,36 @@
               <option value="dim4_24">24-TET (4ª diminuta)</option>
             </select>
             <select id="sel-root" aria-label="Nota fundamental">
-              <option value="36">Base: C2</option>
-              <option value="45">Base: A2</option>
-              <option value="48" selected>Base: C3</option>
-              <option value="50">Base: D3</option>
-              <option value="52">Base: E3</option>
+              <option value="36">C2</option>
+              <option value="45">A2</option>
+              <option value="48" selected>C3</option>
+              <option value="50">D3</option>
+              <option value="52">E3</option>
             </select>
-          </div>
-          <div class="cluster">
-            <span class="cluster-lbl">Zonas</span>
             <button id="btn-edit-zones" type="button" aria-pressed="false">Editar Zonas</button>
             <button id="btn-clear-zones" type="button">Limpar Zonas</button>
           </div>
         </div>
 
+        <!-- Telemetria de Modulação Viva (sempre visível) -->
+        <div id="live-mod-meters" class="midi-monitor" aria-label="Modulação física em tempo real">
+          <span id="mod-m-0">X → Pitch: 50%</span>
+          <span id="mod-m-1">Y → Filtro: 50%</span>
+          <span id="mod-m-2">Energia → Pressão: 0%</span>
+          <span id="mod-m-3">Colisão → Nota: 0%</span>
+        </div>
+
         <div class="controls-grid">
+          <label class="ctrl"><span>Filtro Cutoff <strong id="val-cutoff">3.6 kHz</strong></span><input id="rng-cutoff" type="range" min="200" max="12000" step="50" value="3600" /></label>
+          <label class="ctrl"><span>Ressonância <strong id="val-reso">28%</strong></span><input id="rng-reso" type="range" min="5" max="85" step="2" value="28" /></label>
+          <label class="ctrl"><span>Attack <strong id="val-attack">25 ms</strong></span><input id="rng-attack" type="range" min="5" max="800" step="5" value="25" /></label>
+          <label class="ctrl"><span>Release <strong id="val-release">0.45s</strong></span><input id="rng-release" type="range" min="0.08" max="3.0" step="0.04" value="0.45" /></label>
+          <label class="ctrl"><span>Delay Espacial <strong id="val-delay">28%</strong></span><input id="rng-delay" type="range" min="0" max="75" step="2" value="28" /></label>
           <label class="ctrl"><span>Gravidade <strong id="val-grav">1.00</strong></span><input id="rng-grav" type="range" min="0.2" max="2.5" step="0.05" value="1.0" /></label>
-          <label class="ctrl"><span>Atrito / Damping <strong id="val-damp">8%</strong></span><input id="rng-damp" type="range" min="0" max="100" step="2" value="8" /></label>
+          <label class="ctrl"><span>Atrito <strong id="val-damp">8%</strong></span><input id="rng-damp" type="range" min="0" max="100" step="2" value="8" /></label>
           <label class="ctrl"><span>Suavização (Slew) <strong id="val-slew">0.25</strong></span><input id="rng-slew" type="range" min="0.05" max="0.95" step="0.05" value="0.25" /></label>
-          <label class="ctrl"><span>Taxa MIDI <strong id="val-rate">60 Hz</strong></span><input id="rng-rate" type="range" min="30" max="100" step="5" value="60" /></label>
           <label class="ctrl"><span>Auto-Pulso <strong id="val-pulse-bpm">25 BPM</strong></span><input id="rng-pulse-bpm" type="range" min="15" max="140" step="5" value="25" /></label>
-          <label class="ctrl"><span>Release Synth <strong id="val-release">0.45s</strong></span><input id="rng-release" type="range" min="0.08" max="2.5" step="0.04" value="0.45" /></label>
+          <label class="ctrl"><span>Taxa MIDI <strong id="val-rate">60 Hz</strong></span><input id="rng-rate" type="range" min="30" max="100" step="5" value="60" /></label>
         </div>
       </div>
 

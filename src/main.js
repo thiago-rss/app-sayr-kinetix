@@ -10,6 +10,7 @@ import {
 import { KinetixCanvasView } from './ui/kinetix-canvas.js';
 
 const APP_SLUG = 'sayr-kinetix';
+const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sayr-sync-v1') : null;
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -58,6 +59,12 @@ const DESTS = [
 ];
 
 const state = {
+  synthEngine: 'karplus',
+  cutoffHz: 3600,
+  resonance: 0.28,
+  attackSec: 0.025,
+  releaseSec: 0.45,
+  delayMix: 0.28,
   scale: 'pentatonic',
   rootNote: 48,
   slew: 0.25,
@@ -65,7 +72,6 @@ const state = {
   editZones: false,
   autoImpulse: false,
   pulseBpm: 25,
-  releaseSec: 0.45,
   routes: [
     { source: 'x', dest: 'pitchBend', curve: 'linear' },
     { source: 'y', dest: 'cc74', curve: 'exp' },
@@ -96,6 +102,7 @@ const elBadge = document.getElementById('midi-badge');
 const elMonitor = document.getElementById('midi-monitor');
 const elMonRate = document.getElementById('mon-rate');
 const elMonLast = document.getElementById('mon-last');
+const modMeterEls = [0, 1, 2, 3].map((i) => document.getElementById(`mod-m-${i}`));
 const btnAudio = document.getElementById('btn-audio-toggle');
 const btnPanic = document.getElementById('btn-panic');
 const btnImpulse = document.getElementById('btn-impulse');
@@ -107,25 +114,71 @@ const btnEditZones = document.getElementById('btn-edit-zones');
 const btnClearZones = document.getElementById('btn-clear-zones');
 const btnMonitorToggle = document.getElementById('btn-monitor-toggle');
 const selDemoPreset = document.getElementById('sel-demo-preset');
-const selScene = document.getElementById('sel-scene');
+const sceneButtons = Array.from(document.querySelectorAll('#scene-pills button[data-scene]'));
+const engineButtons = Array.from(document.querySelectorAll('#engine-pills button[data-engine]'));
 const selKinetixSample = document.getElementById('sel-kinetix-sample');
 const selMidiOut = document.getElementById('sel-midi-out');
 const selScale = document.getElementById('sel-scale');
 const selRoot = document.getElementById('sel-root');
 const inpPatch = document.getElementById('inp-patch-file');
+const rngCutoff = document.getElementById('rng-cutoff');
+const rngReso = document.getElementById('rng-reso');
+const rngAttack = document.getElementById('rng-attack');
+const rngRelease = document.getElementById('rng-release');
+const rngDelay = document.getElementById('rng-delay');
 const rngGrav = document.getElementById('rng-grav');
 const rngDamp = document.getElementById('rng-damp');
 const rngSlew = document.getElementById('rng-slew');
 const rngRate = document.getElementById('rng-rate');
 const rngPulseBpm = document.getElementById('rng-pulse-bpm');
-const rngRelease = document.getElementById('rng-release');
+const valCutoff = document.getElementById('val-cutoff');
+const valReso = document.getElementById('val-reso');
+const valAttack = document.getElementById('val-attack');
+const valRelease = document.getElementById('val-release');
+const valDelay = document.getElementById('val-delay');
 const valGrav = document.getElementById('val-grav');
 const valDamp = document.getElementById('val-damp');
 const valSlew = document.getElementById('val-slew');
 const valRate = document.getElementById('val-rate');
 const valPulseBpm = document.getElementById('val-pulse-bpm');
-const valRelease = document.getElementById('val-release');
 const matrixRowsEl = document.getElementById('matrix-rows');
+
+function pushSynthParams() {
+  workletNode?.port.postMessage({
+    type: 'setSynth',
+    engine: state.synthEngine,
+    cutoffHz: state.cutoffHz,
+    resonance: state.resonance,
+    attackSec: state.attackSec,
+    releaseSec: state.releaseSec,
+    delayMix: state.delayMix
+  });
+}
+
+function setScene(sceneId) {
+  engine.resetScene(sceneId);
+  for (const b of sceneButtons) {
+    const active = b.dataset.scene === sceneId;
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', String(active));
+  }
+}
+
+function setSynthEngine(engId) {
+  state.synthEngine = engId;
+  for (const b of engineButtons) {
+    const active = b.dataset.engine === engId;
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', String(active));
+  }
+  pushSynthParams();
+  if (audioCtx && audioCtx.state === 'running') {
+    triggerMicrotonalNoteOn('drone', 0.5, state.rootNote, 0.6, performance.now());
+  }
+}
+
+for (const b of sceneButtons) b.addEventListener('click', () => setScene(b.dataset.scene));
+for (const b of engineButtons) b.addEventListener('click', () => setSynthEngine(b.dataset.engine));
 
 const midiBus = new MidiMpeBus({
   throttleHz: state.rateHz,
@@ -144,7 +197,7 @@ const midiBus = new MidiMpeBus({
     selMidiOut.replaceChildren();
     const fallbackOpt = document.createElement('option');
     fallbackOpt.value = '';
-    fallbackOpt.textContent = 'Synth Interno (Fallback)';
+    fallbackOpt.textContent = 'Synth Interno (3 Motores)';
     selMidiOut.appendChild(fallbackOpt);
     for (const o of outputs) {
       const opt = document.createElement('option');
@@ -152,7 +205,7 @@ const midiBus = new MidiMpeBus({
       opt.textContent = o.name;
       selMidiOut.appendChild(opt);
     }
-    elBadge.textContent = available && outputs.length > 0 ? `MIDI: ${outputs.length} porta(s)` : 'Preview Interno';
+    elBadge.textContent = available && outputs.length > 0 ? `MIDI: ${outputs.length} porta(s)` : 'Synth Interno';
   }
 });
 
@@ -232,8 +285,8 @@ async function ensureAudioRunning() {
       numberOfOutputs: 1, outputChannelCount: [2]
     });
     workletNode.connect(audioCtx.destination);
-    workletNode.port.postMessage({ type: 'setRelease', seconds: state.releaseSec });
-    triggerMicrotonalNoteOn('drone', 0.5, 48, 0.55, performance.now());
+    pushSynthParams();
+    triggerMicrotonalNoteOn('drone', 0.5, state.rootNote, 0.6, performance.now());
   }
   if (audioCtx.state !== 'running') await audioCtx.resume();
   btnAudio.textContent = 'Pausar Áudio';
@@ -253,8 +306,7 @@ async function applyDemoPreset(presetId) {
   if (!preset) return;
   await ensureAudioRunning();
   midiBus.sendAllNotesOff();
-  selScene.value = preset.scene;
-  engine.resetScene(preset.scene);
+  setScene(preset.scene);
   engine.gravity = preset.gravity;
   rngGrav.value = String(preset.gravity);
   valGrav.textContent = preset.gravity.toFixed(2);
@@ -273,8 +325,9 @@ async function applyDemoPreset(presetId) {
   state.routes = preset.routes.map((r) => ({ ...r }));
   buildMatrixUI();
   engine.applyImpulse(0.95);
-  triggerMicrotonalNoteOn('drone', 0.5, 48, 0.55, performance.now());
+  triggerMicrotonalNoteOn('drone', 0.5, state.rootNote, 0.6, performance.now());
   elBadge.textContent = `Demo: ${preset.scene}`;
+  syncChannel?.postMessage({ source: APP_SLUG, type: 'preset', presetId });
 }
 
 function tick(nowMs) {
@@ -302,19 +355,22 @@ function tick(nowMs) {
     }
   }
 
-  for (const route of state.routes) {
+  state.routes.forEach((route, idx) => {
     const raw = state.smoothed[route.source] ?? 0;
     const val = applyTransferCurve(raw, route.curve || 'linear');
+    if (modMeterEls[idx]) {
+      modMeterEls[idx].textContent = `${route.source} → ${route.dest}: ${Math.round(val * 100)}%`;
+    }
     if (route.dest === 'pitchBend') midiBus.sendPitchBend('drone', val * 2 - 1, nowMs);
     else if (route.dest === 'cc74') midiBus.sendSlide('drone', val, nowMs);
     else if (route.dest === 'pressure') midiBus.sendChannelPressure('drone', val, nowMs);
     else if (route.dest === 'cc1') midiBus.sendCC('drone', 1, val, nowMs);
     else if (route.dest === 'note' && metrics.collision > 0.25 && nowMs - lastCollisionNoteMs > 160) {
       lastCollisionNoteMs = nowMs;
-      const n = triggerMicrotonalNoteOn('col', state.smoothed.y, 52, Math.min(1, metrics.collision + 0.25), nowMs);
+      const n = triggerMicrotonalNoteOn('col', state.smoothed.y, state.rootNote + 4, Math.min(1, metrics.collision + 0.25), nowMs);
       setTimeout(() => midiBus.sendNoteOff('col', n), 140);
     }
-  }
+  });
 
   if (nowMs - lastMonitorTickMs >= 1000) {
     if (!elMonitor.hidden && elMonRate) elMonRate.textContent = `${msgCountWindow} msg/s`;
@@ -340,8 +396,7 @@ btnAutoImpulse?.addEventListener('click', () => {
 selDemoPreset.addEventListener('change', () => {
   if (selDemoPreset.value) applyDemoPreset(selDemoPreset.value);
 });
-selScene.addEventListener('change', () => engine.resetScene(selScene.value));
-btnReset.addEventListener('click', () => engine.resetScene(selScene.value));
+btnReset.addEventListener('click', () => engine.resetScene(engine.scene));
 btnRandMatrix?.addEventListener('click', () => {
   const srcs = SOURCES.map((s) => s[0]);
   const curves = TRANSFER_CURVES.map((c) => c[0]);
@@ -354,11 +409,36 @@ btnRandMatrix?.addEventListener('click', () => {
   buildMatrixUI();
   elBadge.textContent = 'Matriz aleatorizada';
 });
+
+rngCutoff?.addEventListener('input', () => {
+  state.cutoffHz = Number(rngCutoff.value) || 3600;
+  if (valCutoff) valCutoff.textContent = state.cutoffHz >= 1000 ? `${(state.cutoffHz / 1000).toFixed(1)} kHz` : `${state.cutoffHz} Hz`;
+  pushSynthParams();
+});
+rngReso?.addEventListener('input', () => {
+  const pct = Number(rngReso.value) || 28;
+  state.resonance = pct / 100;
+  if (valReso) valReso.textContent = `${pct}%`;
+  pushSynthParams();
+});
+rngAttack?.addEventListener('input', () => {
+  const ms = Number(rngAttack.value) || 25;
+  state.attackSec = ms / 1000;
+  if (valAttack) valAttack.textContent = `${ms} ms`;
+  pushSynthParams();
+});
 rngRelease?.addEventListener('input', () => {
   state.releaseSec = Number(rngRelease.value) || 0.45;
   if (valRelease) valRelease.textContent = `${state.releaseSec.toFixed(2)}s`;
-  workletNode?.port.postMessage({ type: 'setRelease', seconds: state.releaseSec });
+  pushSynthParams();
 });
+rngDelay?.addEventListener('input', () => {
+  const pct = Number(rngDelay.value) || 0;
+  state.delayMix = pct / 100;
+  if (valDelay) valDelay.textContent = `${pct}%`;
+  pushSynthParams();
+});
+
 selKinetixSample?.addEventListener('change', async () => {
   const val = selKinetixSample.value;
   if (!val) { sampleBuffer = null; elBadge.textContent = 'Sampler WAV desligado'; return; }
@@ -405,7 +485,7 @@ btnEditZones.addEventListener('click', () => {
   state.editZones = !state.editZones;
   btnEditZones.classList.toggle('is-active', state.editZones);
   btnEditZones.setAttribute('aria-pressed', String(state.editZones));
-  elBadge.textContent = state.editZones ? 'Clique: criar/arrastar · 2x: apagar' : 'Preview Interno';
+  elBadge.textContent = state.editZones ? 'Clique: criar/arrastar · 2x: apagar' : 'Synth Interno';
 });
 
 btnMonitorToggle.addEventListener('click', () => {
@@ -423,8 +503,14 @@ btnExport.addEventListener('click', () => {
   const patch = {
     schema: 'sayrpack/v3',
     app: APP_SLUG,
-    version: '0.9.0-rc1',
+    version: '1.0.0',
     scene: engine.scene,
+    synthEngine: state.synthEngine,
+    cutoffHz: state.cutoffHz,
+    resonance: state.resonance,
+    attackSec: state.attackSec,
+    releaseSec: state.releaseSec,
+    delayMix: state.delayMix,
     gravity: engine.gravity,
     damping: engine.damping,
     scale: state.scale,
@@ -442,7 +528,8 @@ inpPatch.addEventListener('change', async (ev) => {
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    if (parsed.scene) { selScene.value = parsed.scene; engine.resetScene(parsed.scene); }
+    if (parsed.scene) setScene(parsed.scene);
+    if (parsed.synthEngine) setSynthEngine(parsed.synthEngine);
     if (typeof parsed.gravity === 'number') { engine.gravity = parsed.gravity; rngGrav.value = String(parsed.gravity); valGrav.textContent = parsed.gravity.toFixed(2); }
     if (parsed.scale && SCALES[parsed.scale]) { state.scale = parsed.scale; selScale.value = parsed.scale; }
     if (typeof parsed.rootNote === 'number') { state.rootNote = parsed.rootNote; selRoot.value = String(parsed.rootNote); }
@@ -466,10 +553,11 @@ function scheduleSaveSession() {
   saveSessionTimer = setTimeout(() => {
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify({
-        scene: engine.scene, gravity: engine.gravity, damping: engine.damping,
+        scene: engine.scene, synthEngine: state.synthEngine, cutoffHz: state.cutoffHz,
+        resonance: state.resonance, attackSec: state.attackSec, releaseSec: state.releaseSec, delayMix: state.delayMix,
+        gravity: engine.gravity, damping: engine.damping,
         scale: state.scale, rootNote: state.rootNote, slew: state.slew,
-        rateHz: state.rateHz, pulseBpm: state.pulseBpm, releaseSec: state.releaseSec,
-        routes: state.routes
+        rateHz: state.rateHz, pulseBpm: state.pulseBpm, routes: state.routes
       }));
     } catch { /* ignore */ }
   }, 300);
@@ -478,7 +566,12 @@ try {
   const raw = localStorage.getItem(SESSION_KEY);
   if (raw) {
     const s = JSON.parse(raw);
-    if (s.scene) { selScene.value = s.scene; engine.resetScene(s.scene); }
+    if (s.scene) setScene(s.scene);
+    if (s.synthEngine) setSynthEngine(s.synthEngine);
+    if (typeof s.cutoffHz === 'number' && rngCutoff) { state.cutoffHz = s.cutoffHz; rngCutoff.value = String(s.cutoffHz); valCutoff.textContent = s.cutoffHz >= 1000 ? `${(s.cutoffHz / 1000).toFixed(1)} kHz` : `${s.cutoffHz} Hz`; }
+    if (typeof s.resonance === 'number' && rngReso) { state.resonance = s.resonance; rngReso.value = String(Math.round(s.resonance * 100)); valReso.textContent = `${Math.round(s.resonance * 100)}%`; }
+    if (typeof s.attackSec === 'number' && rngAttack) { state.attackSec = s.attackSec; rngAttack.value = String(Math.round(s.attackSec * 1000)); valAttack.textContent = `${Math.round(s.attackSec * 1000)} ms`; }
+    if (typeof s.delayMix === 'number' && rngDelay) { state.delayMix = s.delayMix; rngDelay.value = String(Math.round(s.delayMix * 100)); valDelay.textContent = `${Math.round(s.delayMix * 100)}%`; }
     if (typeof s.gravity === 'number') { engine.gravity = s.gravity; rngGrav.value = String(s.gravity); valGrav.textContent = s.gravity.toFixed(2); }
     if (typeof s.damping === 'number') { engine.damping = s.damping; const pct = Math.round(((1 - s.damping) / 0.012) * 100); rngDamp.value = String(Math.max(0, Math.min(100, pct))); valDamp.textContent = `${rngDamp.value}%`; }
     if (s.scale && SCALES[s.scale]) { state.scale = s.scale; selScale.value = s.scale; }
@@ -494,6 +587,6 @@ document.getElementById('controls-panel')?.addEventListener('input', scheduleSav
 document.getElementById('controls-panel')?.addEventListener('change', scheduleSaveSession);
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] v0.9.0-rc1 standalone pronto.`);
+console.info(`[${APP_SLUG}] v1.0.0 standalone pronto.`);
 
 initSayrShell();
