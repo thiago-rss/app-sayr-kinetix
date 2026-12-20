@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <title>Sayr Kinetix — Modulação Cinética MIDI/MPE</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <header class="app-header" data-sayr-header>
+    <div class="brand">
+      <span class="app-title">Sayr Kinetix</span>
+      <span id="midi-badge" class="status-pill">Preview Interno</span>
+    </div>
+    <div class="header-actions">
+      <button id="btn-audio-toggle" type="button">Iniciar Áudio</button>
+      <button id="btn-export" type="button">Salvar Patch</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <canvas id="primary-canvas" aria-label="Superfície cinética interativa"></canvas>
+
+    <section id="controls-panel" class="controls-panel" aria-label="Matriz MIDI/MPE e Física">
+      <div class="toolbar-row">
+        <select id="sel-scene" aria-label="Cena física">
+          <option value="pendulum">Pêndulo Duplo</option>
+          <option value="orbit">Órbita Gravitacional (3 corpos)</option>
+          <option value="particles">Câmara de Partículas</option>
+        </select>
+        <select id="sel-midi-out" aria-label="Porta MIDI de saída">
+          <option value="">Synth Interno (Fallback)</option>
+        </select>
+        <select id="sel-scale" aria-label="Quantização de escala">
+          <option value="chromatic">Cromática</option>
+          <option value="pentatonic">Pentatônica</option>
+          <option value="dorian">Dórica</option>
+          <option value="modal">Escala Modal (2ª aumentada)</option>
+        </select>
+        <button id="btn-reset-scene" type="button">Reiniciar Cena</button>
+        <label class="file-btn">
+          Carregar Patch
+          <input id="inp-patch-file" type="file" accept=".json,.sayrpack" hidden />
+        </label>
+      </div>
+
+      <div class="controls-grid">
+        <label class="ctrl">
+          <span>Gravidade: <strong id="val-grav">1.00</strong></span>
+          <input id="rng-grav" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
+        </label>
+        <label class="ctrl">
+          <span>Suavização (Slew): <strong id="val-slew">0.25</strong></span>
+          <input id="rng-slew" type="range" min="0.05" max="0.95" step="0.05" value="0.25" />
+        </label>
+        <label class="ctrl">
+          <span>Taxa MIDI: <strong id="val-rate">60 Hz</strong></span>
+          <input id="rng-rate" type="range" min="30" max="100" step="5" value="60" />
+        </label>
+      </div>
+
+      <div id="matrix-rows" class="matrix-rows" aria-label="Matriz de modulação"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

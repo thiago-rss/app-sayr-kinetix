@@ -1,0 +1,9 @@
+{
+  "name": "Sayr Kinetix — Modulação Cinética MIDI/MPE",
+  "short_name": "sayr-kinetix",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": []
+}

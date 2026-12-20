@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MidiMpeBus } from '../src/core/midi-mpe-bus.js';
+import { KinetixPhysicsEngine } from '../src/dsp/physics-engine.js';
+
+test('midi-mpe-bus: Lower Zone, Pitch Bend 14-bit, throttling e fallback', async () => {
+  const sent = [];
+  const bus = new MidiMpeBus({ throttleHz: 50, onFallbackMessage: (m, b) => sent.push({ m, b }) });
+  assert.equal((await bus.init({})).available, false);
+  const rpn = bus.configureLowerZone(14);
+  assert.deepEqual(rpn[2], [0xb0, 6, 14]);
+  assert.equal(bus.sendNoteOn('v1', 60, 0.8).channel, 2);
+  assert.equal(bus.sendPitchBend('v1', 0, 1000).bend14, 8192);
+  assert.equal(bus.sendPitchBend('v1', 0.5, 1005), null);
+  assert.equal(bus.sendPitchBend('v1', 1.0, 1030).bend14, 16383);
+  assert.ok(sent.length >= 3);
+});
+
+test('physics-engine: integrador estável nas 3 cenas sem NaN ou explosão', () => {
+  const eng = new KinetixPhysicsEngine();
+  for (const scene of ['pendulum', 'orbit', 'particles']) {
+    eng.resetScene(scene);
+    let last = null;
+    for (let i = 0; i < 300; i++) last = eng.step(1 / 60);
+    assert.ok(last.points.length >= 2);
+    for (const v of Object.values(last.metrics)) {
+      assert.ok(Number.isFinite(v) && v >= 0 && v <= 1);
+    }
+  }
+});
