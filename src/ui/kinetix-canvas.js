@@ -1,4 +1,19 @@
-const BODY_COLORS = ['#e5a93c', '#5bc0be', '#d972ff', '#7bd389', '#ff9f68', '#6da9ff'];
+function readPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const g = (v, fb) => (cs.getPropertyValue(v) || '').trim() || fb;
+  const light = document.documentElement.getAttribute('data-color-scheme') === 'light';
+  return {
+    gold: g('--accent-gold', '#dfb86c'),
+    compare: g('--accent-compare', '#7bb8de'),
+    micro: g('--accent-micro', '#c8a3de'),
+    ok: g('--status-ok', '#5bc994'),
+    ink: g('--text-primary', '#f2eadf'),
+    muted: g('--text-muted', '#bfb3a3'),
+    ring: light ? 'rgba(28, 23, 18, 0.14)' : 'rgba(242, 234, 223, 0.12)',
+    arm: light ? 'rgba(28, 23, 18, 0.42)' : 'rgba(242, 234, 223, 0.45)',
+    zoneIdle: light ? 'rgba(28, 23, 18, 0.05)' : 'rgba(255, 255, 255, 0.04)'
+  };
+}
 
 export class KinetixCanvasView {
   constructor(canvas, engine, isZoneEditMode) {
@@ -6,6 +21,7 @@ export class KinetixCanvasView {
     this.ctx = canvas.getContext('2d');
     this.engine = engine;
     this.isZoneEditMode = isZoneEditMode || (() => false);
+    this.t = 0;
     this.bindPointer();
   }
 
@@ -62,6 +78,7 @@ export class KinetixCanvasView {
   }
 
   draw(points, metrics) {
+    this.t += 0.016;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = this.canvas.clientWidth || 360;
     const h = this.canvas.clientHeight || 260;
@@ -74,34 +91,54 @@ export class KinetixCanvasView {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    const pal = readPalette();
+    const bodyColors = [pal.gold, pal.compare, pal.micro, pal.ok, pal.gold, pal.compare];
     const cx = w * 0.5;
     const cy = h * 0.5;
     const scale = Math.min(w, h) * 0.46;
     const editZones = this.isZoneEditMode();
 
+    const breathe = 0.5 + 0.5 * Math.sin(this.t * 0.9);
     const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, scale * 1.15);
-    grad.addColorStop(0, `rgba(91, 192, 190, ${0.07 + metrics.kineticEnergy * 0.1})`);
-    grad.addColorStop(1, 'rgba(11, 13, 18, 0)');
+    grad.addColorStop(0, pal.compare);
+    grad.addColorStop(1, 'transparent');
+    ctx.save();
+    ctx.globalAlpha = 0.06 + metrics.kineticEnergy * 0.09 + breathe * 0.02;
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    ctx.beginPath();
+    ctx.arc(cx, cy, scale * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
+    // Astrolabe outer compass ring
     ctx.beginPath();
     ctx.arc(cx, cy, scale * 0.88, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = pal.ring;
+    ctx.lineWidth = 1.2;
     ctx.stroke();
+
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * scale * 0.85, cy + Math.sin(a) * scale * 0.85);
+      ctx.lineTo(cx + Math.cos(a) * scale * 0.91, cy + Math.sin(a) * scale * 0.91);
+      ctx.stroke();
+    }
 
     for (const z of this.engine.zones) {
       const zx = cx + z.x * scale;
       const zy = cy + z.y * scale;
       ctx.beginPath();
       ctx.arc(zx, zy, z.r * scale, 0, Math.PI * 2);
-      ctx.fillStyle = z.active ? 'rgba(229, 169, 60, 0.24)' : 'rgba(255,255,255,0.04)';
+      ctx.save();
+      ctx.fillStyle = z.active ? pal.gold : pal.zoneIdle;
+      if (z.active) ctx.globalAlpha = 0.24;
       ctx.fill();
-      ctx.strokeStyle = z.active ? '#e5a93c' : editZones ? '#5bc0be' : 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = z.active || editZones ? 2 : 1;
+      ctx.restore();
+      ctx.strokeStyle = z.active ? pal.gold : editZones ? pal.compare : pal.ring;
+      ctx.lineWidth = z.active || editZones ? 2 : 1.2;
       ctx.stroke();
-      ctx.fillStyle = 'rgba(238,241,247,0.7)';
+      ctx.fillStyle = pal.ink;
       ctx.font = '10px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(`+${z.noteOffset}`, zx, zy + 3);
@@ -116,8 +153,8 @@ export class KinetixCanvasView {
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
-      ctx.strokeStyle = BODY_COLORS[idx % BODY_COLORS.length];
-      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = bodyColors[idx % bodyColors.length];
+      ctx.globalAlpha = 0.48;
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.globalAlpha = 1;
@@ -128,7 +165,7 @@ export class KinetixCanvasView {
       ctx.moveTo(cx, cy - 0.12 * scale);
       ctx.lineTo(cx + points[0].x * scale, cy + points[0].y * scale);
       ctx.lineTo(cx + points[1].x * scale, cy + points[1].y * scale);
-      ctx.strokeStyle = 'rgba(238,241,247,0.45)';
+      ctx.strokeStyle = pal.arm;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -136,7 +173,7 @@ export class KinetixCanvasView {
     points.forEach((pt, idx) => {
       ctx.beginPath();
       ctx.arc(cx + pt.x * scale, cy + pt.y * scale, 8, 0, Math.PI * 2);
-      ctx.fillStyle = BODY_COLORS[idx % BODY_COLORS.length];
+      ctx.fillStyle = bodyColors[idx % bodyColors.length];
       ctx.fill();
     });
   }
