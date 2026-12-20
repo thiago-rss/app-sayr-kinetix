@@ -1,14 +1,16 @@
 const CACHE_PREFIX = 'sayr-kinetix-';
-const CACHE_NAME = 'sayr-kinetix-v1';
+const CACHE_NAME = 'sayr-kinetix-v2';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './assets/icon.svg',
   './src/main.js',
   './src/styles.css',
   './src/core/midi-mpe-bus.js',
   './src/core/file-download.js',
   './src/dsp/physics-engine.js',
+  './src/dsp/kinetix-demo-presets.js',
   './src/dsp/sayr-kinetix-processor.js',
   './src/ui/kinetix-canvas.js'
 ];

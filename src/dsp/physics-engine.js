@@ -89,6 +89,26 @@ export class KinetixPhysicsEngine {
     }
   }
 
+  applyImpulse(strength = 0.8) {
+    const s = clamp(Number(strength) || 0.8, 0.1, 1.5);
+    if (this.scene === 'pendulum') {
+      this.p.w1 = clamp(this.p.w1 + (this.p.w1 >= 0 ? 1 : -1) * 3.2 * s, -12, 12);
+      this.p.w2 = clamp(this.p.w2 - 4.0 * s, -14, 14);
+    } else if (this.scene === 'orbit') {
+      for (const b of this.bodies) {
+        b.vx = clamp(b.vx * (1 + 0.35 * s) - b.y * 0.25 * s, -2.2, 2.2);
+        b.vy = clamp(b.vy * (1 + 0.35 * s) + b.x * 0.25 * s, -2.2, 2.2);
+      }
+    } else {
+      for (let i = 0; i < this.particles.length; i++) {
+        const pt = this.particles[i];
+        const ang = i * 1.05;
+        pt.vx = clamp(pt.vx + Math.cos(ang) * 0.9 * s, -2.2, 2.2);
+        pt.vy = clamp(pt.vy - 0.85 * s, -2.2, 2.2);
+      }
+    }
+  }
+
   getPoints() {
     if (this.scene === 'pendulum') {
       const { a1, a2, l1, l2 } = this.p;

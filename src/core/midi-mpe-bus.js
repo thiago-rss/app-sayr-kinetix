@@ -1,6 +1,7 @@
 /**
  * Wrapper Web MIDI / MPE (Lower Zone, canais 2..15) com throttling configurável
- * (30 Hz a 100 Hz) e fallback automático para sintetizador interno.
+ * (30 Hz a 100 Hz), MIDI Panic (CC 123 em todos os canais), listener de entrada
+ * e fallback automático para sintetizador interno.
  */
 
 export class MidiMpeBus {
@@ -14,6 +15,7 @@ export class MidiMpeBus {
     this.lastSentByKey = new Map();
     this.fallbackHandler = options.onFallbackMessage || null;
     this.onStateChange = options.onStateChange || null;
+    this.onMidiInput = options.onMidiInput || null;
     this.available = false;
   }
 
@@ -31,11 +33,13 @@ export class MidiMpeBus {
         this.selectedOutputId = outputs[0].id;
         this.configureLowerZone(14);
       }
+      this.bindInputs();
       this.midiAccess.onstatechange = () => {
         const list = this.listOutputs();
         if (this.selectedOutputId && !list.some((o) => o.id === this.selectedOutputId)) {
           this.selectedOutputId = list[0]?.id ?? null;
         }
+        this.bindInputs();
         this.onStateChange?.({ available: true, outputs: list });
       };
       this.onStateChange?.({ available: true, outputs });
@@ -44,6 +48,23 @@ export class MidiMpeBus {
       this.available = false;
       this.onStateChange?.({ available: false, outputs: [] });
       return { available: false, outputs: [] };
+    }
+  }
+
+  bindInputs() {
+    if (!this.midiAccess || !this.midiAccess.inputs) return;
+    for (const input of this.midiAccess.inputs.values()) {
+      input.onmidimessage = (ev) => {
+        const data = ev.data;
+        if (!data || data.length < 2) return;
+        const status = data[0] & 0xf0;
+        const val = data[2] ?? 64;
+        if (status === 0x90 && val > 0) {
+          this.onMidiInput?.({ type: 'noteOn', note: data[1], strength: val / 127 });
+        } else if (status === 0xb0) {
+          this.onMidiInput?.({ type: 'cc', cc: data[1], strength: val / 127 });
+        }
+      };
     }
   }
 
@@ -94,6 +115,20 @@ export class MidiMpeBus {
     ];
     for (const m of msgs) this.sendRaw(m);
     return msgs;
+  }
+
+  sendAllNotesOff() {
+    const sent = [];
+    for (let ch = 1; ch <= 16; ch++) {
+      const bytes = [0xb0 | ((ch - 1) & 0x0f), 123, 0];
+      this.sendRaw(bytes);
+      sent.push(bytes);
+    }
+    this.voiceToChannel.clear();
+    if (this.fallbackHandler) {
+      this.fallbackHandler({ type: 'allNotesOff', channel: 1 }, [0xb0, 123, 0], Boolean(this.getActiveOutput()));
+    }
+    return sent;
   }
 
   sendNoteOn(voiceId, note, velocity = 0.8) {

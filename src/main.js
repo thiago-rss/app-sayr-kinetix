@@ -1,6 +1,11 @@
 import { MidiMpeBus } from './core/midi-mpe-bus.js';
 import { triggerBlobDownload } from './core/file-download.js';
 import { KinetixPhysicsEngine } from './dsp/physics-engine.js';
+import {
+  KINETIX_DEMO_PRESETS,
+  TRANSFER_CURVES,
+  applyTransferCurve
+} from './dsp/kinetix-demo-presets.js';
 import { KinetixCanvasView } from './ui/kinetix-canvas.js';
 
 const APP_SLUG = 'sayr-kinetix';
@@ -13,7 +18,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Graus em semitons fracionários (suporte nativo a 24-TET via Pitch Bend 14-bit MPE)
 export const SCALES = {
   chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   pentatonic: [0, 2, 4, 7, 9],
@@ -56,10 +60,10 @@ const state = {
   rateHz: 60,
   editZones: false,
   routes: [
-    { source: 'x', dest: 'pitchBend' },
-    { source: 'y', dest: 'cc74' },
-    { source: 'kineticEnergy', dest: 'pressure' },
-    { source: 'collision', dest: 'note' }
+    { source: 'x', dest: 'pitchBend', curve: 'linear' },
+    { source: 'y', dest: 'cc74', curve: 'exp' },
+    { source: 'kineticEnergy', dest: 'pressure', curve: 'linear' },
+    { source: 'collision', dest: 'note', curve: 'linear' }
   ],
   smoothed: { x: 0.5, y: 0.5, speed: 0, distCenter: 0, kineticEnergy: 0, collision: 0 }
 };
@@ -83,10 +87,13 @@ const elMonitor = document.getElementById('midi-monitor');
 const elMonRate = document.getElementById('mon-rate');
 const elMonLast = document.getElementById('mon-last');
 const btnAudio = document.getElementById('btn-audio-toggle');
+const btnPanic = document.getElementById('btn-panic');
+const btnImpulse = document.getElementById('btn-impulse');
 const btnExport = document.getElementById('btn-export');
 const btnReset = document.getElementById('btn-reset-scene');
 const btnEditZones = document.getElementById('btn-edit-zones');
 const btnMonitorToggle = document.getElementById('btn-monitor-toggle');
+const selDemoPreset = document.getElementById('sel-demo-preset');
 const selScene = document.getElementById('sel-scene');
 const selMidiOut = document.getElementById('sel-midi-out');
 const selScale = document.getElementById('sel-scale');
@@ -101,6 +108,10 @@ const matrixRowsEl = document.getElementById('matrix-rows');
 
 const midiBus = new MidiMpeBus({
   throttleHz: state.rateHz,
+  onMidiInput: ({ strength }) => {
+    engine.applyImpulse(strength);
+    if (!elMonitor.hidden && elMonLast) elMonLast.textContent = `MIDI IN → Impulso (${Math.round(strength * 100)}%)`;
+  },
   onFallbackMessage: (meta) => {
     workletNode?.port.postMessage(meta);
     msgCountWindow += 1;
@@ -152,8 +163,16 @@ function buildMatrixUI() {
     }
     selSrc.addEventListener('change', () => { route.source = selSrc.value; });
 
-    const arrow = document.createElement('span');
-    arrow.textContent = '→';
+    const selCurve = document.createElement('select');
+    selCurve.setAttribute('aria-label', `Curva de transferência ${idx + 1}`);
+    for (const [val, label] of TRANSFER_CURVES) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      if ((route.curve || 'linear') === val) opt.selected = true;
+      selCurve.appendChild(opt);
+    }
+    selCurve.addEventListener('change', () => { route.curve = selCurve.value; });
 
     const selDst = document.createElement('select');
     selDst.setAttribute('aria-label', `Destino MIDI ${idx + 1}`);
@@ -166,12 +185,12 @@ function buildMatrixUI() {
     }
     selDst.addEventListener('change', () => { route.dest = selDst.value; });
 
-    row.append(selSrc, arrow, selDst);
+    row.append(selSrc, selCurve, selDst);
     matrixRowsEl.appendChild(row);
   });
 }
 
-async function toggleAudio() {
+async function ensureAudioRunning() {
   if (!audioCtx) {
     audioCtx = new AudioContext({ latencyHint: 'interactive' });
     await audioCtx.audioWorklet.addModule('./src/dsp/sayr-kinetix-processor.js');
@@ -180,16 +199,47 @@ async function toggleAudio() {
     });
     workletNode.connect(audioCtx.destination);
     triggerMicrotonalNoteOn('drone', 0.5, 48, 0.55, performance.now());
-    btnAudio.textContent = 'Pausar Áudio';
-    return;
   }
-  if (audioCtx.state === 'running') {
+  if (audioCtx.state !== 'running') await audioCtx.resume();
+  btnAudio.textContent = 'Pausar Áudio';
+}
+
+async function toggleAudio() {
+  if (!audioCtx || audioCtx.state !== 'running') {
+    await ensureAudioRunning();
+  } else {
     await audioCtx.suspend();
     btnAudio.textContent = 'Retomar Áudio';
-  } else {
-    await audioCtx.resume();
-    btnAudio.textContent = 'Pausar Áudio';
   }
+}
+
+async function applyDemoPreset(presetId) {
+  const preset = KINETIX_DEMO_PRESETS[presetId];
+  if (!preset) return;
+  await ensureAudioRunning();
+  midiBus.sendAllNotesOff();
+  selScene.value = preset.scene;
+  engine.resetScene(preset.scene);
+  engine.gravity = preset.gravity;
+  rngGrav.value = String(preset.gravity);
+  valGrav.textContent = preset.gravity.toFixed(2);
+
+  state.scale = preset.scale;
+  selScale.value = preset.scale;
+  state.slew = preset.slew;
+  rngSlew.value = String(preset.slew);
+  valSlew.textContent = preset.slew.toFixed(2);
+  state.rateHz = preset.rateHz;
+  rngRate.value = String(preset.rateHz);
+  valRate.textContent = `${preset.rateHz} Hz`;
+  midiBus.setThrottleHz(preset.rateHz);
+
+  engine.zones = preset.zones.map((z) => ({ ...z }));
+  state.routes = preset.routes.map((r) => ({ ...r }));
+  buildMatrixUI();
+  engine.applyImpulse(0.95);
+  triggerMicrotonalNoteOn('drone', 0.5, 48, 0.55, performance.now());
+  elBadge.textContent = `Demo: ${preset.scene}`;
 }
 
 function tick(nowMs) {
@@ -213,7 +263,8 @@ function tick(nowMs) {
   }
 
   for (const route of state.routes) {
-    const val = state.smoothed[route.source] ?? 0;
+    const raw = state.smoothed[route.source] ?? 0;
+    const val = applyTransferCurve(raw, route.curve || 'linear');
     if (route.dest === 'pitchBend') midiBus.sendPitchBend('drone', val * 2 - 1, nowMs);
     else if (route.dest === 'cc74') midiBus.sendSlide('drone', val, nowMs);
     else if (route.dest === 'pressure') midiBus.sendChannelPressure('drone', val, nowMs);
@@ -235,6 +286,14 @@ function tick(nowMs) {
 }
 
 btnAudio.addEventListener('click', toggleAudio);
+btnPanic.addEventListener('click', () => {
+  midiBus.sendAllNotesOff();
+  elBadge.textContent = 'Panic: All Notes Off';
+});
+btnImpulse.addEventListener('click', () => engine.applyImpulse(1.0));
+selDemoPreset.addEventListener('change', () => {
+  if (selDemoPreset.value) applyDemoPreset(selDemoPreset.value);
+});
 selScene.addEventListener('change', () => engine.resetScene(selScene.value));
 btnReset.addEventListener('click', () => engine.resetScene(selScene.value));
 selMidiOut.addEventListener('change', () => midiBus.selectOutput(selMidiOut.value));
@@ -262,6 +321,7 @@ btnExport.addEventListener('click', () => {
   const patch = {
     schema: 'sayrpack/v3',
     app: APP_SLUG,
+    version: '0.3.0-beta',
     scene: engine.scene,
     gravity: engine.gravity,
     scale: state.scale,
@@ -295,4 +355,4 @@ inpPatch.addEventListener('change', async (ev) => {
 
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] v0.2 standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.3.0-beta standalone pronto.`);
