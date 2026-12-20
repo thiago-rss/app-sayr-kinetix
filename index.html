@@ -47,6 +47,13 @@
           <option value="neutral24">24-TET (3ª e 7ª neutras)</option>
           <option value="modal24">24-TET (2ª neutra)</option>
         </select>
+        <select id="sel-root" aria-label="Nota fundamental">
+          <option value="36">Base: C2</option>
+          <option value="45">Base: A2</option>
+          <option value="48" selected>Base: C3</option>
+          <option value="50">Base: D3</option>
+          <option value="52">Base: E3</option>
+        </select>
         <button id="btn-impulse" type="button">Impulso</button>
         <button id="btn-edit-zones" type="button" aria-pressed="false">Editar Zonas</button>
         <button id="btn-reset-scene" type="button">Reiniciar</button>
@@ -66,6 +73,10 @@
         <label class="ctrl">
           <span>Gravidade: <strong id="val-grav">1.00</strong></span>
           <input id="rng-grav" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
+        </label>
+        <label class="ctrl">
+          <span>Atrito / Damping: <strong id="val-damp">8%</strong></span>
+          <input id="rng-damp" type="range" min="0" max="100" step="2" value="8" />
         </label>
         <label class="ctrl">
           <span>Suavização (Slew): <strong id="val-slew">0.25</strong></span>

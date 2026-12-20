@@ -56,6 +56,7 @@ const DESTS = [
 
 const state = {
   scale: 'pentatonic',
+  rootNote: 48,
   slew: 0.25,
   rateHz: 60,
   editZones: false,
@@ -97,11 +98,14 @@ const selDemoPreset = document.getElementById('sel-demo-preset');
 const selScene = document.getElementById('sel-scene');
 const selMidiOut = document.getElementById('sel-midi-out');
 const selScale = document.getElementById('sel-scale');
+const selRoot = document.getElementById('sel-root');
 const inpPatch = document.getElementById('inp-patch-file');
 const rngGrav = document.getElementById('rng-grav');
+const rngDamp = document.getElementById('rng-damp');
 const rngSlew = document.getElementById('rng-slew');
 const rngRate = document.getElementById('rng-rate');
 const valGrav = document.getElementById('val-grav');
+const valDamp = document.getElementById('val-damp');
 const valSlew = document.getElementById('val-slew');
 const valRate = document.getElementById('val-rate');
 const matrixRowsEl = document.getElementById('matrix-rows');
@@ -256,9 +260,9 @@ function tick(nowMs) {
 
   for (const ev of zoneEvents) {
     if (ev.type === 'enter') {
-      ev.zone.lastMidiNote = triggerMicrotonalNoteOn(ev.zone.id, state.smoothed.x, 48 + ev.zone.noteOffset, 0.78, nowMs);
+      ev.zone.lastMidiNote = triggerMicrotonalNoteOn(ev.zone.id, state.smoothed.x, state.rootNote + ev.zone.noteOffset, 0.78, nowMs);
     } else {
-      midiBus.sendNoteOff(ev.zone.id, ev.zone.lastMidiNote ?? (48 + ev.zone.noteOffset));
+      midiBus.sendNoteOff(ev.zone.id, ev.zone.lastMidiNote ?? (state.rootNote + ev.zone.noteOffset));
     }
   }
 
@@ -298,6 +302,19 @@ selScene.addEventListener('change', () => engine.resetScene(selScene.value));
 btnReset.addEventListener('click', () => engine.resetScene(selScene.value));
 selMidiOut.addEventListener('change', () => midiBus.selectOutput(selMidiOut.value));
 selScale.addEventListener('change', () => { state.scale = selScale.value; });
+selRoot.addEventListener('change', () => { state.rootNote = Number(selRoot.value) || 48; });
+rngDamp.addEventListener('input', () => {
+  const pct = Number(rngDamp.value);
+  engine.damping = 1 - (pct / 100) * 0.012;
+  valDamp.textContent = `${pct}%`;
+});
+
+window.addEventListener('keydown', (ev) => {
+  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement?.tagName)) return;
+  if (ev.code === 'Space') { ev.preventDefault(); toggleAudio(); }
+  else if (ev.key.toLowerCase() === 'i') engine.applyImpulse(1.0);
+  else if (ev.key.toLowerCase() === 'p') { midiBus.sendAllNotesOff(); elBadge.textContent = 'Panic: All Notes Off'; }
+});
 
 btnEditZones.addEventListener('click', () => {
   state.editZones = !state.editZones;
