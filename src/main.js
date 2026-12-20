@@ -106,12 +106,17 @@ const modMeterEls = [0, 1, 2, 3].map((i) => document.getElementById(`mod-m-${i}`
 const btnAudio = document.getElementById('btn-audio-toggle');
 const btnPanic = document.getElementById('btn-panic');
 const btnImpulse = document.getElementById('btn-impulse');
+const btnExciteAll = document.getElementById('btn-excite-all');
 const btnAutoImpulse = document.getElementById('btn-auto-impulse');
 const btnExport = document.getElementById('btn-export');
 const btnRandMatrix = document.getElementById('btn-rand-matrix');
 const btnReset = document.getElementById('btn-reset-scene');
 const btnEditZones = document.getElementById('btn-edit-zones');
 const btnClearZones = document.getElementById('btn-clear-zones');
+const btnZoneDec = document.getElementById('btn-zone-dec');
+const btnZoneInc = document.getElementById('btn-zone-inc');
+const valZoneCount = document.getElementById('val-zone-count');
+const btnLayerAll = document.getElementById('btn-layer-all');
 const btnMonitorToggle = document.getElementById('btn-monitor-toggle');
 const selDemoPreset = document.getElementById('sel-demo-preset');
 const sceneButtons = Array.from(document.querySelectorAll('#scene-pills button[data-scene]'));
@@ -155,13 +160,27 @@ function pushSynthParams() {
   });
 }
 
-function setScene(sceneId) {
-  engine.resetScene(sceneId);
+function syncLayerButtons() {
+  const layers = engine.activeLayers || { pendulum: engine.scene === 'pendulum', orbit: engine.scene === 'orbit', particles: engine.scene === 'particles' };
   for (const b of sceneButtons) {
-    const active = b.dataset.scene === sceneId;
+    const active = Boolean(layers[b.dataset.scene]);
     b.classList.toggle('is-active', active);
     b.setAttribute('aria-pressed', String(active));
   }
+  if (btnLayerAll) {
+    const allOn = Boolean(layers.pendulum && layers.orbit && layers.particles);
+    btnLayerAll.classList.toggle('is-active', allOn);
+    btnLayerAll.setAttribute('aria-pressed', String(allOn));
+  }
+}
+
+function syncZoneCountBadge() {
+  if (valZoneCount) valZoneCount.textContent = `Zonas: ${engine.zones.length}`;
+}
+
+function setScene(sceneId) {
+  engine.resetScene(sceneId);
+  syncLayerButtons();
 }
 
 function setSynthEngine(engId) {
@@ -177,7 +196,21 @@ function setSynthEngine(engId) {
   }
 }
 
-for (const b of sceneButtons) b.addEventListener('click', () => setScene(b.dataset.scene));
+for (const b of sceneButtons) {
+  b.addEventListener('click', () => {
+    engine.toggleLayer(b.dataset.scene);
+    syncLayerButtons();
+    const activeNames = Object.entries(engine.activeLayers).filter(([, on]) => on).map(([k]) => k);
+    elBadge.textContent = activeNames.length > 1 ? `Híbrido: ${activeNames.join(' + ')}` : `Camada: ${activeNames[0] || engine.scene}`;
+  });
+}
+
+btnLayerAll?.addEventListener('click', () => {
+  engine.enableAllLayers();
+  syncLayerButtons();
+  engine.exciteAll(1.0);
+  elBadge.textContent = 'Híbrido Total (Pêndulos + Órbitas + Partículas)';
+});
 for (const b of engineButtons) b.addEventListener('click', () => setSynthEngine(b.dataset.engine));
 
 const midiBus = new MidiMpeBus({
@@ -322,6 +355,7 @@ async function applyDemoPreset(presetId) {
   midiBus.setThrottleHz(preset.rateHz);
 
   engine.zones = preset.zones.map((z) => ({ ...z }));
+  syncZoneCountBadge();
   state.routes = preset.routes.map((r) => ({ ...r }));
   buildMatrixUI();
   engine.applyImpulse(0.95);
@@ -337,7 +371,7 @@ function tick(nowMs) {
   const pulseIntervalMs = 60000 / Math.max(15, state.pulseBpm);
   if (state.autoImpulse && nowMs - lastAutoImpulseMs >= pulseIntervalMs) {
     lastAutoImpulseMs = nowMs;
-    engine.applyImpulse(0.75);
+    engine.exciteAll(0.85);
   }
   const { metrics, points, zoneEvents } = engine.step(dt);
   canvasView.draw(points, metrics);
@@ -387,16 +421,23 @@ btnPanic.addEventListener('click', () => {
   elBadge.textContent = 'Panic: All Notes Off';
 });
 btnImpulse.addEventListener('click', () => engine.applyImpulse(1.0));
+btnExciteAll?.addEventListener('click', () => {
+  engine.exciteAll(1.25);
+  elBadge.textContent = 'Excitação Simultânea';
+});
 btnAutoImpulse?.addEventListener('click', () => {
   state.autoImpulse = !state.autoImpulse;
   btnAutoImpulse.classList.toggle('is-active', state.autoImpulse);
   btnAutoImpulse.setAttribute('aria-pressed', String(state.autoImpulse));
-  if (state.autoImpulse) { lastAutoImpulseMs = performance.now(); engine.applyImpulse(0.75); }
+  if (state.autoImpulse) { lastAutoImpulseMs = performance.now(); engine.exciteAll(0.85); }
 });
 selDemoPreset.addEventListener('change', () => {
   if (selDemoPreset.value) applyDemoPreset(selDemoPreset.value);
 });
-btnReset.addEventListener('click', () => engine.resetScene(engine.scene));
+btnReset.addEventListener('click', () => {
+  engine.resetActiveLayers();
+  syncLayerButtons();
+});
 btnRandMatrix?.addEventListener('click', () => {
   const srcs = SOURCES.map((s) => s[0]);
   const curves = TRANSFER_CURVES.map((c) => c[0]);
@@ -472,8 +513,21 @@ window.addEventListener('keydown', (ev) => {
 });
 
 btnClearZones?.addEventListener('click', () => {
-  engine.zones = [];
+  engine.setZoneCount(0);
+  syncZoneCountBadge();
   elBadge.textContent = 'Zonas limpas';
+});
+
+btnZoneDec?.addEventListener('click', () => {
+  const next = engine.setZoneCount(Math.max(0, engine.zones.length - 1));
+  syncZoneCountBadge();
+  elBadge.textContent = `Zonas tonais: ${next}`;
+});
+
+btnZoneInc?.addEventListener('click', () => {
+  const next = engine.setZoneCount(Math.min(12, engine.zones.length + 1));
+  syncZoneCountBadge();
+  elBadge.textContent = `Zonas tonais: ${next}`;
 });
 
 rngPulseBpm?.addEventListener('input', () => {
@@ -538,6 +592,7 @@ inpPatch.addEventListener('change', async (ev) => {
     if (typeof parsed.rateHz === 'number') { state.rateHz = parsed.rateHz; rngRate.value = String(parsed.rateHz); valRate.textContent = `${parsed.rateHz} Hz`; midiBus.setThrottleHz(parsed.rateHz); }
     if (Array.isArray(parsed.zones) && parsed.zones.length > 0) {
       engine.zones = parsed.zones.map((z, i) => ({ id: `z${i + 1}`, x: z.x, y: z.y, r: z.r || 0.15, active: false, noteOffset: z.noteOffset || 0 }));
+      syncZoneCountBadge();
     }
     if (Array.isArray(parsed.routes) && parsed.routes.length > 0) { state.routes = parsed.routes.slice(0, 4); buildMatrixUI(); }
   } catch {
@@ -590,21 +645,24 @@ requestAnimationFrame(tick);
 console.info(`[${APP_SLUG}] v1.0.0 standalone pronto.`);
 
 initSayrShell();
+syncLayerButtons();
+syncZoneCountBadge();
 
-// v1.3.0 Customizable Pendulums, Links (Desdobramentos), Orbits & Particles
+// v1.4.0 Customizable Pendulums, Links (Desdobramentos), Orbits & Particles (additive layer blend)
 const popBindings = [
   ['rng-pend-count', 'val-pend-count', 'pendulumCount', 'pendulum'],
   ['rng-pend-links', 'val-pend-links', 'pendulumLinks', 'pendulum'],
   ['rng-orbit-count', 'val-orbit-count', 'orbitCount', 'orbit'],
   ['rng-part-count', 'val-part-count', 'particleCount', 'particles']
 ];
-for (const [rngId, valId, key, targetScene] of popBindings) {
+for (const [rngId, valId, key, targetLayer] of popBindings) {
   const inp = document.getElementById(rngId);
   const out = document.getElementById(valId);
   inp?.addEventListener('input', () => {
     const v = Number(inp.value);
     if (out) out.textContent = String(v);
-    if (engine.scene !== targetScene && typeof setScene === 'function') setScene(targetScene);
+    engine.toggleLayer(targetLayer, true);
+    syncLayerButtons();
     engine.setPopulation({ [key]: v });
   });
 }

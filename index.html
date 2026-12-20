@@ -41,11 +41,12 @@
       </div>
 
       <!-- TOP-CENTER CELESTIAL HARMONY BAR -->
-      <section class="kinetix-top-bar" aria-label="Cena física e harmonia">
-        <div id="scene-pills" class="chip-group" role="group" aria-label="Cena física">
-          <button type="button" data-scene="pendulum" class="is-active">Pêndulo</button>
-          <button type="button" data-scene="orbit">Órbita</button>
-          <button type="button" data-scene="particles">Partículas</button>
+      <section class="kinetix-top-bar" aria-label="Camadas físicas e harmonia">
+        <div id="scene-pills" class="chip-group" role="group" aria-label="Camadas físicas combináveis">
+          <button type="button" data-scene="pendulum" class="is-active" aria-pressed="true">Pêndulo</button>
+          <button type="button" data-scene="orbit" aria-pressed="false">Órbita</button>
+          <button type="button" data-scene="particles" aria-pressed="false">Partículas</button>
+          <button id="btn-layer-all" type="button" title="Mesclar todos os objetos simultaneamente">✦ Todos</button>
         </div>
         <div id="engine-pills" class="chip-group" role="group" aria-label="Motor de síntese interno">
           <button type="button" data-engine="karplus" class="is-active">Corda</button>
@@ -68,7 +69,11 @@
           <option value="50">D3</option>
           <option value="52">E3</option>
         </select>
-        <button id="btn-edit-zones" type="button">Zonas</button>
+        <div class="chip-group" role="group" aria-label="Número de zonas tonais">
+          <button id="btn-zone-dec" type="button" title="Diminuir zonas tonais">−</button>
+          <button id="btn-edit-zones" type="button">Zonas: <span id="val-zone-count">2</span></button>
+          <button id="btn-zone-inc" type="button" title="Aumentar zonas tonais">+</button>
+        </div>
         <button id="btn-clear-zones" type="button">Limpar</button>
       </section>
 
@@ -78,6 +83,7 @@
         <div class="orbital-pair">
           <label class="dream-knob is-hero" data-label="Gravidade"><strong id="val-grav">1.00G</strong><input id="rng-grav" type="range" min="0.2" max="2.5" step="0.05" value="1.0" /><span class="knob-label">Gravidade</span></label>
           <div class="row-wrap">
+            <button id="btn-excite-all" type="button" class="btn-sigil" title="Excitar todos os objetos exibidos simultaneamente">✦ Excitar Todos</button>
             <button id="btn-impulse" type="button">⚡ Impulso</button>
             <button id="btn-auto-impulse" type="button">∞ Auto</button>
             <button id="btn-reset-scene" type="button">↺ Reset</button>
