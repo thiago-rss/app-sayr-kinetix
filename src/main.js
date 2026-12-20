@@ -75,6 +75,8 @@ const state = {
 
 let audioCtx = null;
 let workletNode = null;
+let sampleBuffer = null;
+let sampleBaseMidi = 48;
 let lastFrameMs = performance.now();
 let lastCollisionNoteMs = 0;
 let lastAutoImpulseMs = 0;
@@ -103,6 +105,7 @@ const btnClearZones = document.getElementById('btn-clear-zones');
 const btnMonitorToggle = document.getElementById('btn-monitor-toggle');
 const selDemoPreset = document.getElementById('sel-demo-preset');
 const selScene = document.getElementById('sel-scene');
+const selKinetixSample = document.getElementById('sel-kinetix-sample');
 const selMidiOut = document.getElementById('sel-midi-out');
 const selScale = document.getElementById('sel-scale');
 const selRoot = document.getElementById('sel-root');
@@ -150,9 +153,22 @@ const midiBus = new MidiMpeBus({
 
 midiBus.init();
 
+function triggerWavSample(exactMidi, velocity) {
+  if (!audioCtx || audioCtx.state !== 'running' || !sampleBuffer) return;
+  const src = audioCtx.createBufferSource();
+  const gain = audioCtx.createGain();
+  src.buffer = sampleBuffer;
+  src.playbackRate.value = Math.pow(2, (exactMidi - sampleBaseMidi) / 12);
+  gain.gain.value = Math.max(0.08, Math.min(0.65, velocity * 0.55));
+  src.connect(gain);
+  gain.connect(audioCtx.destination);
+  src.start();
+}
+
 function triggerMicrotonalNoteOn(voiceId, norm01, baseNote, velocity, nowMs) {
-  const { midiNote, bendNorm } = quantizeMicrotonalPitch(norm01, state.scale, baseNote, 48);
+  const { midiNote, detuneSemis, bendNorm } = quantizeMicrotonalPitch(norm01, state.scale, baseNote, 48);
   midiBus.sendNoteOn(voiceId, midiNote, velocity);
+  if (voiceId !== 'drone') triggerWavSample(midiNote + detuneSemis, velocity);
   if (Math.abs(bendNorm) > 1e-4) {
     midiBus.sendPitchBend(voiceId, bendNorm, nowMs + 100);
   }
@@ -320,6 +336,22 @@ selDemoPreset.addEventListener('change', () => {
 });
 selScene.addEventListener('change', () => engine.resetScene(selScene.value));
 btnReset.addEventListener('click', () => engine.resetScene(selScene.value));
+selKinetixSample?.addEventListener('change', async () => {
+  const val = selKinetixSample.value;
+  if (!val) { sampleBuffer = null; elBadge.textContent = 'Sampler WAV desligado'; return; }
+  const [file, base] = val.split(':');
+  try {
+    await ensureAudioRunning();
+    const res = await fetch(`./assets/samples/${file}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    sampleBuffer = await audioCtx.decodeAudioData(await res.arrayBuffer());
+    sampleBaseMidi = Number(base) || 48;
+    triggerWavSample(state.rootNote, 0.75);
+    elBadge.textContent = `Sampler WAV: ${file}`;
+  } catch {
+    elBadge.textContent = 'Erro ao carregar WAV';
+  }
+});
 selMidiOut.addEventListener('change', () => midiBus.selectOutput(selMidiOut.value));
 selScale.addEventListener('change', () => { state.scale = selScale.value; });
 selRoot.addEventListener('change', () => { state.rootNote = Number(selRoot.value) || 48; });
@@ -368,7 +400,7 @@ btnExport.addEventListener('click', () => {
   const patch = {
     schema: 'sayrpack/v3',
     app: APP_SLUG,
-    version: '0.6.0-beta',
+    version: '0.7.0-beta',
     scene: engine.scene,
     gravity: engine.gravity,
     damping: engine.damping,
@@ -406,4 +438,4 @@ inpPatch.addEventListener('change', async (ev) => {
 
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] v0.6.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.7.0-beta standalone pronto.`);

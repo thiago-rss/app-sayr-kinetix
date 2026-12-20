@@ -1,10 +1,12 @@
 const CACHE_PREFIX = 'sayr-kinetix-';
-const CACHE_NAME = 'sayr-kinetix-v5';
+const CACHE_NAME = 'sayr-kinetix-v6';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/icon.svg',
+  './assets/samples/kinetix-pluck-c3.wav',
+  './assets/samples/kinetix-bell-c4.wav',
   './src/main.js',
   './src/styles.css',
   './src/core/midi-mpe-bus.js',
