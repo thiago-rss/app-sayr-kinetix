@@ -16,8 +16,14 @@ test('midi-mpe-bus: Lower Zone, Pitch Bend 14-bit, throttling e fallback', async
   assert.ok(sent.length >= 3);
 });
 
-test('physics-engine: integrador estável nas 3 cenas sem NaN ou explosão', () => {
+test('physics-engine: integrador estável nas 3 cenas e zonas editáveis (add/remove)', () => {
   const eng = new KinetixPhysicsEngine();
+  const initialCount = eng.zones.length;
+  eng.addZone(0.1, 0.1, 5, 0.15);
+  assert.equal(eng.zones.length, initialCount + 1);
+  const removed = eng.removeZoneNear(0.1, 0.1);
+  assert.ok(removed && eng.zones.length === initialCount);
+
   for (const scene of ['pendulum', 'orbit', 'particles']) {
     eng.resetScene(scene);
     let last = null;

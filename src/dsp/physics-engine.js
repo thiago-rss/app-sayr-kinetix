@@ -1,6 +1,6 @@
 /**
- * physics-engine.js — Motor físico determinístico com passo fixo dt = 1/120
- * (Semi-Implicit Euler) para 3 cenas: pendulum, orbit, particles.
+ * physics-engine.js (v0.2) — Motor físico determinístico (dt = 1/120) com
+ * zonas de disparo editáveis (criar, arrastar, remover).
  */
 
 export const FIXED_DT = 1 / 120;
@@ -17,8 +17,48 @@ export class KinetixPhysicsEngine {
       { id: 'z1', x: -0.45, y: 0.2, r: 0.16, active: false, noteOffset: 0 },
       { id: 'z2', x: 0.45, y: -0.15, r: 0.16, active: false, noteOffset: 7 }
     ];
+    this.nextZoneSeq = 3;
     this.dragTarget = null;
+    this.dragZone = null;
     this.resetScene('pendulum');
+  }
+
+  addZone(nx, ny, noteOffset = 0, r = 0.15) {
+    const z = {
+      id: `z${this.nextZoneSeq++}`,
+      x: clamp(nx, -0.82, 0.82),
+      y: clamp(ny, -0.82, 0.82),
+      r: clamp(r, 0.08, 0.28),
+      active: false,
+      noteOffset
+    };
+    this.zones.push(z);
+    return z;
+  }
+
+  removeZoneNear(nx, ny) {
+    const idx = this.zones.findIndex((z) => Math.hypot(z.x - nx, z.y - ny) <= z.r);
+    if (idx >= 0) {
+      const [removed] = this.zones.splice(idx, 1);
+      return removed;
+    }
+    return null;
+  }
+
+  beginZoneDrag(nx, ny) {
+    const found = this.zones.find((z) => Math.hypot(z.x - nx, z.y - ny) <= z.r);
+    this.dragZone = found || null;
+    return this.dragZone;
+  }
+
+  moveZoneDrag(nx, ny) {
+    if (!this.dragZone) return;
+    this.dragZone.x = clamp(nx, -0.84, 0.84);
+    this.dragZone.y = clamp(ny, -0.84, 0.84);
+  }
+
+  endZoneDrag() {
+    this.dragZone = null;
   }
 
   resetScene(sceneName = this.scene) {

@@ -1,10 +1,11 @@
 const BODY_COLORS = ['#e5a93c', '#5bc0be', '#d972ff', '#7bd389', '#ff9f68', '#6da9ff'];
 
 export class KinetixCanvasView {
-  constructor(canvas, engine) {
+  constructor(canvas, engine, isZoneEditMode) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.engine = engine;
+    this.isZoneEditMode = isZoneEditMode || (() => false);
     this.bindPointer();
   }
 
@@ -21,14 +22,41 @@ export class KinetixCanvasView {
     this.canvas.addEventListener('pointerdown', (ev) => {
       this.canvas.setPointerCapture(ev.pointerId);
       const { nx, ny } = this.toNorm(ev.clientX, ev.clientY);
+      if (this.isZoneEditMode()) {
+        if (ev.shiftKey) {
+          this.engine.removeZoneNear(nx, ny);
+          return;
+        }
+        const hit = this.engine.beginZoneDrag(nx, ny);
+        if (!hit && this.engine.zones.length < 8) {
+          this.engine.addZone(nx, ny, (this.engine.zones.length * 3) % 12);
+        }
+        return;
+      }
       this.engine.beginDrag(nx, ny);
     });
-    this.canvas.addEventListener('pointermove', (ev) => {
-      if (this.engine.dragTarget === null) return;
+
+    this.canvas.addEventListener('dblclick', (ev) => {
+      if (!this.isZoneEditMode()) return;
       const { nx, ny } = this.toNorm(ev.clientX, ev.clientY);
-      this.engine.moveDrag(nx, ny);
+      this.engine.removeZoneNear(nx, ny);
     });
-    const end = () => this.engine.endDrag();
+
+    this.canvas.addEventListener('pointermove', (ev) => {
+      const { nx, ny } = this.toNorm(ev.clientX, ev.clientY);
+      if (this.engine.dragZone) {
+        this.engine.moveZoneDrag(nx, ny);
+        return;
+      }
+      if (this.engine.dragTarget !== null) {
+        this.engine.moveDrag(nx, ny);
+      }
+    });
+
+    const end = () => {
+      this.engine.endDrag();
+      this.engine.endZoneDrag();
+    };
     this.canvas.addEventListener('pointerup', end);
     this.canvas.addEventListener('pointercancel', end);
   }
@@ -49,6 +77,7 @@ export class KinetixCanvasView {
     const cx = w * 0.5;
     const cy = h * 0.5;
     const scale = Math.min(w, h) * 0.46;
+    const editZones = this.isZoneEditMode();
 
     const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, scale * 1.15);
     grad.addColorStop(0, `rgba(91, 192, 190, ${0.07 + metrics.kineticEnergy * 0.1})`);
@@ -63,13 +92,19 @@ export class KinetixCanvasView {
     ctx.stroke();
 
     for (const z of this.engine.zones) {
+      const zx = cx + z.x * scale;
+      const zy = cy + z.y * scale;
       ctx.beginPath();
-      ctx.arc(cx + z.x * scale, cy + z.y * scale, z.r * scale, 0, Math.PI * 2);
+      ctx.arc(zx, zy, z.r * scale, 0, Math.PI * 2);
       ctx.fillStyle = z.active ? 'rgba(229, 169, 60, 0.24)' : 'rgba(255,255,255,0.04)';
       ctx.fill();
-      ctx.strokeStyle = z.active ? '#e5a93c' : 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = z.active ? 2 : 1;
+      ctx.strokeStyle = z.active ? '#e5a93c' : editZones ? '#5bc0be' : 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = z.active || editZones ? 2 : 1;
       ctx.stroke();
+      ctx.fillStyle = 'rgba(238,241,247,0.7)';
+      ctx.font = '10px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`+${z.noteOffset}`, zx, zy + 3);
     }
 
     this.engine.trails.forEach((trail, idx) => {

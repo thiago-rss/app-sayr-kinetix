@@ -34,16 +34,24 @@
           <option value="">Synth Interno (Fallback)</option>
         </select>
         <select id="sel-scale" aria-label="Quantização de escala">
-          <option value="chromatic">Cromática</option>
           <option value="pentatonic">Pentatônica</option>
+          <option value="chromatic">Cromática</option>
           <option value="dorian">Dórica</option>
-          <option value="modal">Escala Modal (2ª aumentada)</option>
+          <option value="neutral24">24-TET (3ª e 7ª neutras)</option>
+          <option value="modal24">24-TET (2ª neutra)</option>
         </select>
-        <button id="btn-reset-scene" type="button">Reiniciar Cena</button>
+        <button id="btn-edit-zones" type="button" aria-pressed="false">Editar Zonas</button>
+        <button id="btn-reset-scene" type="button">Reiniciar</button>
+        <button id="btn-monitor-toggle" type="button" aria-expanded="false">Monitor MIDI</button>
         <label class="file-btn">
           Carregar Patch
           <input id="inp-patch-file" type="file" accept=".json,.sayrpack" hidden />
         </label>
+      </div>
+
+      <div id="midi-monitor" class="midi-monitor" hidden>
+        <span id="mon-rate">0 msg/s</span>
+        <span id="mon-last">Aguardando eventos MIDI/MPE...</span>
       </div>
 
       <div class="controls-grid">

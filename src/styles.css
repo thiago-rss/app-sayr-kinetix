@@ -62,6 +62,7 @@ button, select, .file-btn {
 }
 
 button:hover, .file-btn:hover { border-color: var(--accent); }
+button.is-active { border-color: var(--accent); background: rgba(91, 192, 190, 0.18); color: #fff; }
 
 .stage {
   display: grid;
@@ -81,6 +82,19 @@ button:hover, .file-btn:hover { border-color: var(--accent); }
 }
 
 .toolbar-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.midi-monitor {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #0f131c;
+  border: 1px solid var(--border);
+  font-size: 0.73rem;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
 
 .controls-grid {
   display: grid;

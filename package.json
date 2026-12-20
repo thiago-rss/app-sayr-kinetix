@@ -1,9 +1,9 @@
 {
   "name": "app-sayr-kinetix",
-  "version": "0.1.0-mvp",
+  "version": "0.2.0-mvp",
   "private": true,
   "type": "module",
-  "description": "Sayr Kinetix — Superfície cinética standalone com motor físico determinístico e matriz MIDI/MPE",
+  "description": "Sayr Kinetix — Superfície cinética standalone com motor físico determinístico e matriz MIDI/MPE 24-TET",
   "scripts": {
     "test": "node --test scripts/test.mjs",
     "gate": "node scripts/verify-gate.mjs",

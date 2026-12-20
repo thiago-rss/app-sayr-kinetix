@@ -13,12 +13,25 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-const SCALES = {
+// Graus em semitons fracionários (suporte nativo a 24-TET via Pitch Bend 14-bit MPE)
+export const SCALES = {
   chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   pentatonic: [0, 2, 4, 7, 9],
   dorian: [0, 2, 3, 5, 7, 9, 10],
-  modal: [0, 1, 4, 5, 7, 8, 10]
+  neutral24: [0, 2, 3.5, 5, 7, 9, 10.5],
+  modal24: [0, 1.5, 3, 5, 7, 8, 10]
 };
+
+export function quantizeMicrotonalPitch(norm01, scaleName = 'pentatonic', baseNote = 48, bendRangeSemis = 48) {
+  const degrees = SCALES[scaleName] || SCALES.chromatic;
+  const totalSteps = degrees.length * 2;
+  const idx = Math.max(0, Math.min(totalSteps - 1, Math.floor(norm01 * totalSteps)));
+  const exactSemis = baseNote + Math.floor(idx / degrees.length) * 12 + degrees[idx % degrees.length];
+  const midiNote = Math.round(exactSemis);
+  const detuneSemis = exactSemis - midiNote;
+  const bendNorm = Math.max(-1, Math.min(1, detuneSemis / bendRangeSemis));
+  return { midiNote, detuneSemis, bendNorm };
+}
 
 const SOURCES = [
   ['x', 'Posição X'],
@@ -41,6 +54,7 @@ const state = {
   scale: 'pentatonic',
   slew: 0.25,
   rateHz: 60,
+  editZones: false,
   routes: [
     { source: 'x', dest: 'pitchBend' },
     { source: 'y', dest: 'cc74' },
@@ -54,14 +68,25 @@ let audioCtx = null;
 let workletNode = null;
 let lastFrameMs = performance.now();
 let lastCollisionNoteMs = 0;
+let msgCountWindow = 0;
+let lastMonitorTickMs = performance.now();
 
 const engine = new KinetixPhysicsEngine();
-const canvasView = new KinetixCanvasView(document.getElementById('primary-canvas'), engine);
+const canvasView = new KinetixCanvasView(
+  document.getElementById('primary-canvas'),
+  engine,
+  () => state.editZones
+);
 
 const elBadge = document.getElementById('midi-badge');
+const elMonitor = document.getElementById('midi-monitor');
+const elMonRate = document.getElementById('mon-rate');
+const elMonLast = document.getElementById('mon-last');
 const btnAudio = document.getElementById('btn-audio-toggle');
 const btnExport = document.getElementById('btn-export');
 const btnReset = document.getElementById('btn-reset-scene');
+const btnEditZones = document.getElementById('btn-edit-zones');
+const btnMonitorToggle = document.getElementById('btn-monitor-toggle');
 const selScene = document.getElementById('sel-scene');
 const selMidiOut = document.getElementById('sel-midi-out');
 const selScale = document.getElementById('sel-scale');
@@ -76,7 +101,13 @@ const matrixRowsEl = document.getElementById('matrix-rows');
 
 const midiBus = new MidiMpeBus({
   throttleHz: state.rateHz,
-  onFallbackMessage: (meta) => workletNode?.port.postMessage(meta),
+  onFallbackMessage: (meta) => {
+    workletNode?.port.postMessage(meta);
+    msgCountWindow += 1;
+    if (!elMonitor.hidden && elMonLast) {
+      elMonLast.textContent = `CH${meta.channel} · ${meta.type}${meta.note !== undefined ? ` #${meta.note}` : ''}${meta.value !== undefined ? ` (${Number(meta.value).toFixed(2)})` : ''}`;
+    }
+  },
   onStateChange: ({ available, outputs }) => {
     selMidiOut.replaceChildren();
     const fallbackOpt = document.createElement('option');
@@ -95,11 +126,13 @@ const midiBus = new MidiMpeBus({
 
 midiBus.init();
 
-function quantizeMidiNote(norm01, baseNote = 48) {
-  const degrees = SCALES[state.scale] || SCALES.chromatic;
-  const totalSteps = degrees.length * 2;
-  const idx = Math.max(0, Math.min(totalSteps - 1, Math.floor(norm01 * totalSteps)));
-  return baseNote + Math.floor(idx / degrees.length) * 12 + degrees[idx % degrees.length];
+function triggerMicrotonalNoteOn(voiceId, norm01, baseNote, velocity, nowMs) {
+  const { midiNote, bendNorm } = quantizeMicrotonalPitch(norm01, state.scale, baseNote, 48);
+  midiBus.sendNoteOn(voiceId, midiNote, velocity);
+  if (Math.abs(bendNorm) > 1e-4) {
+    midiBus.sendPitchBend(voiceId, bendNorm, nowMs + 100);
+  }
+  return midiNote;
 }
 
 function buildMatrixUI() {
@@ -143,11 +176,10 @@ async function toggleAudio() {
     audioCtx = new AudioContext({ latencyHint: 'interactive' });
     await audioCtx.audioWorklet.addModule('./src/dsp/sayr-kinetix-processor.js');
     workletNode = new AudioWorkletNode(audioCtx, 'sayr-kinetix-processor', {
-      numberOfOutputs: 1,
-      outputChannelCount: [2]
+      numberOfOutputs: 1, outputChannelCount: [2]
     });
     workletNode.connect(audioCtx.destination);
-    midiBus.sendNoteOn('drone', quantizeMidiNote(0.5, 48), 0.55);
+    triggerMicrotonalNoteOn('drone', 0.5, 48, 0.55, performance.now());
     btnAudio.textContent = 'Pausar Áudio';
     return;
   }
@@ -173,9 +205,11 @@ function tick(nowMs) {
   }
 
   for (const ev of zoneEvents) {
-    const note = quantizeMidiNote(state.smoothed.x, 48 + ev.zone.noteOffset);
-    if (ev.type === 'enter') midiBus.sendNoteOn(ev.zone.id, note, 0.78);
-    else midiBus.sendNoteOff(ev.zone.id, note);
+    if (ev.type === 'enter') {
+      ev.zone.lastMidiNote = triggerMicrotonalNoteOn(ev.zone.id, state.smoothed.x, 48 + ev.zone.noteOffset, 0.78, nowMs);
+    } else {
+      midiBus.sendNoteOff(ev.zone.id, ev.zone.lastMidiNote ?? (48 + ev.zone.noteOffset));
+    }
   }
 
   for (const route of state.routes) {
@@ -186,10 +220,15 @@ function tick(nowMs) {
     else if (route.dest === 'cc1') midiBus.sendCC('drone', 1, val, nowMs);
     else if (route.dest === 'note' && metrics.collision > 0.25 && nowMs - lastCollisionNoteMs > 160) {
       lastCollisionNoteMs = nowMs;
-      const n = quantizeMidiNote(state.smoothed.y, 52);
-      midiBus.sendNoteOn('col', n, Math.min(1, metrics.collision + 0.25));
+      const n = triggerMicrotonalNoteOn('col', state.smoothed.y, 52, Math.min(1, metrics.collision + 0.25), nowMs);
       setTimeout(() => midiBus.sendNoteOff('col', n), 140);
     }
+  }
+
+  if (nowMs - lastMonitorTickMs >= 1000) {
+    if (!elMonitor.hidden && elMonRate) elMonRate.textContent = `${msgCountWindow} msg/s`;
+    msgCountWindow = 0;
+    lastMonitorTickMs = nowMs;
   }
 
   requestAnimationFrame(tick);
@@ -200,6 +239,20 @@ selScene.addEventListener('change', () => engine.resetScene(selScene.value));
 btnReset.addEventListener('click', () => engine.resetScene(selScene.value));
 selMidiOut.addEventListener('change', () => midiBus.selectOutput(selMidiOut.value));
 selScale.addEventListener('change', () => { state.scale = selScale.value; });
+
+btnEditZones.addEventListener('click', () => {
+  state.editZones = !state.editZones;
+  btnEditZones.classList.toggle('is-active', state.editZones);
+  btnEditZones.setAttribute('aria-pressed', String(state.editZones));
+  elBadge.textContent = state.editZones ? 'Clique: criar/arrastar · 2x: apagar' : 'Preview Interno';
+});
+
+btnMonitorToggle.addEventListener('click', () => {
+  const nextHidden = !elMonitor.hidden;
+  elMonitor.hidden = nextHidden;
+  btnMonitorToggle.classList.toggle('is-active', !nextHidden);
+  btnMonitorToggle.setAttribute('aria-expanded', String(!nextHidden));
+});
 
 rngGrav.addEventListener('input', () => { engine.gravity = Number(rngGrav.value); valGrav.textContent = engine.gravity.toFixed(2); });
 rngSlew.addEventListener('input', () => { state.slew = Number(rngSlew.value); valSlew.textContent = state.slew.toFixed(2); });
@@ -214,6 +267,7 @@ btnExport.addEventListener('click', () => {
     scale: state.scale,
     slew: state.slew,
     rateHz: state.rateHz,
+    zones: engine.zones.map(({ x, y, r, noteOffset }) => ({ x, y, r, noteOffset })),
     routes: state.routes
   };
   triggerBlobDownload(new Blob([JSON.stringify(patch, null, 2)], { type: 'application/json' }), 'sayr-kinetix-patch.sayrpack');
@@ -229,6 +283,9 @@ inpPatch.addEventListener('change', async (ev) => {
     if (parsed.scale && SCALES[parsed.scale]) { state.scale = parsed.scale; selScale.value = parsed.scale; }
     if (typeof parsed.slew === 'number') { state.slew = parsed.slew; rngSlew.value = String(parsed.slew); valSlew.textContent = parsed.slew.toFixed(2); }
     if (typeof parsed.rateHz === 'number') { state.rateHz = parsed.rateHz; rngRate.value = String(parsed.rateHz); valRate.textContent = `${parsed.rateHz} Hz`; midiBus.setThrottleHz(parsed.rateHz); }
+    if (Array.isArray(parsed.zones) && parsed.zones.length > 0) {
+      engine.zones = parsed.zones.map((z, i) => ({ id: `z${i + 1}`, x: z.x, y: z.y, r: z.r || 0.15, active: false, noteOffset: z.noteOffset || 0 }));
+    }
     if (Array.isArray(parsed.routes) && parsed.routes.length > 0) { state.routes = parsed.routes.slice(0, 4); buildMatrixUI(); }
   } catch {
     elBadge.textContent = 'Patch inválido';
@@ -238,4 +295,4 @@ inpPatch.addEventListener('change', async (ev) => {
 
 buildMatrixUI();
 requestAnimationFrame(tick);
-console.info(`[${APP_SLUG}] standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.2 standalone pronto.`);
