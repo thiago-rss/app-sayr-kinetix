@@ -590,3 +590,21 @@ requestAnimationFrame(tick);
 console.info(`[${APP_SLUG}] v1.0.0 standalone pronto.`);
 
 initSayrShell();
+
+// v1.3.0 Customizable Pendulums, Links (Desdobramentos), Orbits & Particles
+const popBindings = [
+  ['rng-pend-count', 'val-pend-count', 'pendulumCount', 'pendulum'],
+  ['rng-pend-links', 'val-pend-links', 'pendulumLinks', 'pendulum'],
+  ['rng-orbit-count', 'val-orbit-count', 'orbitCount', 'orbit'],
+  ['rng-part-count', 'val-part-count', 'particleCount', 'particles']
+];
+for (const [rngId, valId, key, targetScene] of popBindings) {
+  const inp = document.getElementById(rngId);
+  const out = document.getElementById(valId);
+  inp?.addEventListener('input', () => {
+    const v = Number(inp.value);
+    if (out) out.textContent = String(v);
+    if (engine.scene !== targetScene && typeof setScene === 'function') setScene(targetScene);
+    engine.setPopulation({ [key]: v });
+  });
+}

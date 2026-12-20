@@ -72,9 +72,9 @@
         <button id="btn-clear-zones" type="button">Limpar</button>
       </section>
 
-      <!-- CORNER 1 (TOP-LEFT): GRAVIDADE & IMPULSO -->
+      <!-- CORNER 1 (TOP-LEFT): GRAVIDADE, CORPOS & DESDOBRAMENTOS -->
       <aside class="dream-pod corner-pod corner-tl">
-        <div class="pod-title"><span>✦ Gravidade</span></div>
+        <div class="pod-title"><span>✦ Gravidade &amp; Corpos</span></div>
         <div class="orbital-pair">
           <label class="dream-knob is-hero" data-label="Gravidade"><strong id="val-grav">1.00G</strong><input id="rng-grav" type="range" min="0.2" max="2.5" step="0.05" value="1.0" /><span class="knob-label">Gravidade</span></label>
           <div class="row-wrap">
@@ -82,6 +82,12 @@
             <button id="btn-auto-impulse" type="button">∞ Auto</button>
             <button id="btn-reset-scene" type="button">↺ Reset</button>
           </div>
+        </div>
+        <div class="knob-grid-2">
+          <label class="dream-knob is-micro" data-label="Pêndulos"><strong id="val-pend-count">1</strong><input id="rng-pend-count" type="range" min="1" max="4" step="1" value="1" /><span class="knob-label">Pêndulos</span></label>
+          <label class="dream-knob is-micro" data-label="Elos"><strong id="val-pend-links">2</strong><input id="rng-pend-links" type="range" min="2" max="5" step="1" value="2" /><span class="knob-label">Elos</span></label>
+          <label class="dream-knob is-micro" data-label="Órbitas"><strong id="val-orbit-count">3</strong><input id="rng-orbit-count" type="range" min="1" max="8" step="1" value="3" /><span class="knob-label">Órbitas</span></label>
+          <label class="dream-knob is-micro" data-label="Partículas"><strong id="val-part-count">6</strong><input id="rng-part-count" type="range" min="2" max="24" step="1" value="6" /><span class="knob-label">Partíc.</span></label>
         </div>
       </aside>
 

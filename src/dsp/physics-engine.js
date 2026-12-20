@@ -1,6 +1,7 @@
 /**
- * physics-engine.js (v0.2) — Motor físico determinístico (dt = 1/120) com
- * zonas de disparo editáveis (criar, arrastar, remover).
+ * physics-engine.js (v1.3.0) — Motor físico determinístico (dt = 1/120) com
+ * pêndulos múltiplos e desdobramentos (1–4 pêndulos × 2–5 elos), órbitas (1–8),
+ * partículas (2–24) e zonas de disparo editáveis.
  */
 
 export const FIXED_DT = 1 / 120;
@@ -10,9 +11,13 @@ export class KinetixPhysicsEngine {
     this.scene = 'pendulum';
     this.gravity = 1.0;
     this.damping = 0.9992;
+    this.pendulumCount = 1;
+    this.pendulumLinks = 2;
+    this.orbitCount = 3;
+    this.particleCount = 6;
     this.accumulator = 0;
-    this.trails = [[], [], []];
-    this.maxTrail = 70;
+    this.trails = [];
+    this.maxTrail = 72;
     this.zones = [
       { id: 'z1', x: -0.45, y: 0.2, r: 0.16, active: false, noteOffset: 0 },
       { id: 'z2', x: 0.45, y: -0.15, r: 0.16, active: false, noteOffset: 7 }
@@ -21,6 +26,14 @@ export class KinetixPhysicsEngine {
     this.dragTarget = null;
     this.dragZone = null;
     this.resetScene('pendulum');
+  }
+
+  setPopulation({ pendulumCount, pendulumLinks, orbitCount, particleCount } = {}) {
+    if (typeof pendulumCount === 'number') this.pendulumCount = clamp(Math.round(pendulumCount), 1, 4);
+    if (typeof pendulumLinks === 'number') this.pendulumLinks = clamp(Math.round(pendulumLinks), 2, 5);
+    if (typeof orbitCount === 'number') this.orbitCount = clamp(Math.round(orbitCount), 1, 8);
+    if (typeof particleCount === 'number') this.particleCount = clamp(Math.round(particleCount), 2, 24);
+    this.resetScene(this.scene);
   }
 
   addZone(nx, ny, noteOffset = 0, r = 0.15) {
@@ -38,16 +51,12 @@ export class KinetixPhysicsEngine {
 
   removeZoneNear(nx, ny) {
     const idx = this.zones.findIndex((z) => Math.hypot(z.x - nx, z.y - ny) <= z.r);
-    if (idx >= 0) {
-      const [removed] = this.zones.splice(idx, 1);
-      return removed;
-    }
+    if (idx >= 0) return this.zones.splice(idx, 1)[0];
     return null;
   }
 
   beginZoneDrag(nx, ny) {
-    const found = this.zones.find((z) => Math.hypot(z.x - nx, z.y - ny) <= z.r);
-    this.dragZone = found || null;
+    this.dragZone = this.zones.find((z) => Math.hypot(z.x - nx, z.y - ny) <= z.r) || null;
     return this.dragZone;
   }
 
@@ -57,71 +66,131 @@ export class KinetixPhysicsEngine {
     this.dragZone.y = clamp(ny, -0.84, 0.84);
   }
 
-  endZoneDrag() {
-    this.dragZone = null;
-  }
+  endZoneDrag() { this.dragZone = null; }
 
   resetScene(sceneName = this.scene) {
     this.scene = sceneName;
-    this.trails = [[], [], []];
     this.dragTarget = null;
 
     if (sceneName === 'pendulum') {
-      this.p = { a1: Math.PI * 0.68, a2: Math.PI * 0.92, w1: 0, w2: 0, l1: 0.36, l2: 0.34, m1: 1, m2: 1 };
+      this.pendulums = [];
+      const nP = this.pendulumCount;
+      const nL = this.pendulumLinks;
+      const segLen = Math.min(0.36, 0.72 / nL);
+      for (let pIdx = 0; pIdx < nP; pIdx++) {
+        const pivotX = nP === 1 ? 0 : ((pIdx / (nP - 1)) - 0.5) * 0.62;
+        const pivotY = -0.18;
+        const angles = [];
+        const omegas = [];
+        const lengths = [];
+        for (let l = 0; l < nL; l++) {
+          angles.push(Math.PI * (0.62 + pIdx * 0.14 + l * 0.22));
+          omegas.push(0);
+          lengths.push(segLen * (1 - l * 0.06));
+        }
+        this.pendulums.push({ pivotX, pivotY, angles, omegas, lengths });
+      }
+      // Backward-compatible alias for unit tests
+      this.p = {
+        get a1() { return this._ref.angles[0]; },
+        set a1(v) { this._ref.angles[0] = v; },
+        get a2() { return this._ref.angles[1] ?? 0; },
+        set a2(v) { if (this._ref.angles.length > 1) this._ref.angles[1] = v; },
+        get w1() { return this._ref.omegas[0]; },
+        set w1(v) { this._ref.omegas[0] = v; },
+        get w2() { return this._ref.omegas[1] ?? 0; },
+        set w2(v) { if (this._ref.omegas.length > 1) this._ref.omegas[1] = v; },
+        _ref: this.pendulums[0]
+      };
+      this.trails = Array.from({ length: nP }, () => []);
     } else if (sceneName === 'orbit') {
-      this.bodies = [
-        { x: -0.42, y: 0.0, vx: 0.0, vy: 0.85, m: 1.0 },
-        { x: 0.32, y: 0.28, vx: -0.62, vy: -0.48, m: 0.9 },
-        { x: 0.12, y: -0.44, vx: 0.66, vy: -0.22, m: 0.85 }
-      ];
-    } else {
-      this.particles = [];
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2;
-        this.particles.push({
-          x: Math.cos(ang) * 0.35,
-          y: Math.sin(ang) * 0.35,
-          vx: Math.cos(ang + 1.2) * (0.55 + i * 0.06),
-          vy: Math.sin(ang + 1.2) * (0.55 + i * 0.06),
-          r: 0.055
+      this.bodies = [];
+      const nO = this.orbitCount;
+      for (let i = 0; i < nO; i++) {
+        const ang = (i / nO) * Math.PI * 2 + 0.35;
+        const rad = 0.26 + ((i % 4) / 3) * 0.42;
+        const speed = Math.sqrt(0.46 / Math.max(0.18, rad));
+        const dir = i % 2 === 0 ? 1 : -1;
+        this.bodies.push({
+          x: Math.cos(ang) * rad,
+          y: Math.sin(ang) * rad,
+          vx: -Math.sin(ang) * speed * dir,
+          vy: Math.cos(ang) * speed * dir,
+          m: 0.75 + (i % 3) * 0.18
         });
       }
+      this.trails = Array.from({ length: nO }, () => []);
+    } else {
+      this.particles = [];
+      const nPt = this.particleCount;
+      const radSize = clamp(0.062 - nPt * 0.0012, 0.028, 0.058);
+      for (let i = 0; i < nPt; i++) {
+        const ang = (i / nPt) * Math.PI * 2;
+        const ring = 0.22 + (i % 3) * 0.16;
+        this.particles.push({
+          x: Math.cos(ang) * ring,
+          y: Math.sin(ang) * ring,
+          vx: Math.cos(ang + 1.25) * (0.48 + (i % 5) * 0.08),
+          vy: Math.sin(ang + 1.25) * (0.48 + (i % 5) * 0.08),
+          r: radSize
+        });
+      }
+      this.trails = Array.from({ length: Math.min(8, nPt) }, () => []);
     }
   }
 
   applyImpulse(strength = 0.8) {
     const s = clamp(Number(strength) || 0.8, 0.1, 1.5);
     if (this.scene === 'pendulum') {
-      this.p.w1 = clamp(this.p.w1 + (this.p.w1 >= 0 ? 1 : -1) * 3.2 * s, -12, 12);
-      this.p.w2 = clamp(this.p.w2 - 4.0 * s, -14, 14);
+      for (let pIdx = 0; pIdx < this.pendulums.length; pIdx++) {
+        const p = this.pendulums[pIdx];
+        for (let l = 0; l < p.omegas.length; l++) {
+          const sign = (l + pIdx) % 2 === 0 ? 1 : -1;
+          p.omegas[l] = clamp(p.omegas[l] + sign * (3.0 + l * 0.8) * s, -14, 14);
+        }
+      }
     } else if (this.scene === 'orbit') {
       for (const b of this.bodies) {
-        b.vx = clamp(b.vx * (1 + 0.35 * s) - b.y * 0.25 * s, -2.2, 2.2);
-        b.vy = clamp(b.vy * (1 + 0.35 * s) + b.x * 0.25 * s, -2.2, 2.2);
+        b.vx = clamp(b.vx * (1 + 0.32 * s) - b.y * 0.25 * s, -2.3, 2.3);
+        b.vy = clamp(b.vy * (1 + 0.32 * s) + b.x * 0.25 * s, -2.3, 2.3);
       }
     } else {
       for (let i = 0; i < this.particles.length; i++) {
         const pt = this.particles[i];
-        const ang = i * 1.05;
+        const ang = i * 1.15;
         pt.vx = clamp(pt.vx + Math.cos(ang) * 0.9 * s, -2.2, 2.2);
         pt.vy = clamp(pt.vy - 0.85 * s, -2.2, 2.2);
       }
     }
   }
 
+  getPendulumChains() {
+    if (this.scene !== 'pendulum') return [];
+    return this.pendulums.map((p, pIdx) => {
+      const nodes = [{ x: p.pivotX, y: p.pivotY, isPivot: true }];
+      let x = p.pivotX;
+      let y = p.pivotY;
+      for (let l = 0; l < p.angles.length; l++) {
+        x += Math.sin(p.angles[l]) * p.lengths[l];
+        y += Math.cos(p.angles[l]) * p.lengths[l];
+        nodes.push({ x, y, label: `P${pIdx + 1}.${l + 1}`, pIdx, linkIdx: l });
+      }
+      return nodes;
+    });
+  }
+
   getPoints() {
     if (this.scene === 'pendulum') {
-      const { a1, a2, l1, l2 } = this.p;
-      const x1 = Math.sin(a1) * l1;
-      const y1 = Math.cos(a1) * l1 - 0.12;
-      const x2 = x1 + Math.sin(a2) * l2;
-      const y2 = y1 + Math.cos(a2) * l2;
-      return [{ x: x1, y: y1, label: 'M1' }, { x: x2, y: y2, label: 'M2' }];
+      const pts = [];
+      for (const chain of this.getPendulumChains()) {
+        for (let i = 1; i < chain.length; i++) pts.push(chain[i]);
+      }
+      return pts;
     }
     if (this.scene === 'orbit') {
       return this.bodies.map((b, i) => ({ x: b.x, y: b.y, label: `B${i + 1}` }));
     }
-    return this.particles.map((pt, i) => ({ x: pt.x, y: pt.y, label: `P${i + 1}` }));
+    return this.particles.map((pt, i) => ({ x: pt.x, y: pt.y, label: `P${i + 1}`, r: pt.r }));
   }
 
   beginDrag(nx, ny) {
@@ -140,15 +209,18 @@ export class KinetixPhysicsEngine {
     const cx = clamp(nx, -0.9, 0.9);
     const cy = clamp(ny, -0.9, 0.9);
     if (this.scene === 'pendulum') {
-      if (this.dragTarget === 0) {
-        this.p.a1 = Math.atan2(cx, cy + 0.12);
-        this.p.w1 = 0;
-      } else {
-        const x1 = Math.sin(this.p.a1) * this.p.l1;
-        const y1 = Math.cos(this.p.a1) * this.p.l1 - 0.12;
-        this.p.a2 = Math.atan2(cx - x1, cy - y1);
-        this.p.w2 = 0;
+      const pts = this.getPoints();
+      const target = pts[this.dragTarget];
+      if (!target) return;
+      const p = this.pendulums[target.pIdx];
+      let px = p.pivotX;
+      let py = p.pivotY;
+      for (let l = 0; l < target.linkIdx; l++) {
+        px += Math.sin(p.angles[l]) * p.lengths[l];
+        py += Math.cos(p.angles[l]) * p.lengths[l];
       }
+      p.angles[target.linkIdx] = Math.atan2(cx - px, cy - py);
+      p.omegas[target.linkIdx] = 0;
     } else if (this.scene === 'orbit') {
       const b = this.bodies[this.dragTarget];
       if (b) { b.x = cx; b.y = cy; b.vx *= 0.5; b.vy *= 0.5; }
@@ -169,9 +241,19 @@ export class KinetixPhysicsEngine {
     }
 
     const pts = this.getPoints();
-    for (let i = 0; i < Math.min(3, pts.length); i++) {
-      this.trails[i].push({ x: pts[i].x, y: pts[i].y });
-      if (this.trails[i].length > this.maxTrail) this.trails[i].shift();
+    if (this.scene === 'pendulum') {
+      const chains = this.getPendulumChains();
+      chains.forEach((chain, idx) => {
+        const tip = chain[chain.length - 1];
+        if (!this.trails[idx]) this.trails[idx] = [];
+        this.trails[idx].push({ x: tip.x, y: tip.y });
+        if (this.trails[idx].length > this.maxTrail) this.trails[idx].shift();
+      });
+    } else {
+      for (let i = 0; i < Math.min(this.trails.length, pts.length); i++) {
+        this.trails[i].push({ x: pts[i].x, y: pts[i].y });
+        if (this.trails[i].length > this.maxTrail) this.trails[i].shift();
+      }
     }
 
     const primary = pts[pts.length - 1] || { x: 0, y: 0 };
@@ -193,18 +275,24 @@ export class KinetixPhysicsEngine {
     let collision = 0;
     if (this.scene === 'pendulum') {
       if (this.dragTarget !== null) return 0;
-      const p = this.p;
-      const g = 2.6 * this.gravity;
-      const delta = p.a1 - p.a2;
-      const denom1 = 2 * p.m1 + p.m2 - p.m2 * Math.cos(2 * delta);
-      const num1 = -g * (2 * p.m1 + p.m2) * Math.sin(p.a1) - p.m2 * g * Math.sin(p.a1 - 2 * p.a2)
-        - 2 * Math.sin(delta) * p.m2 * (p.w2 * p.w2 * p.l2 + p.w1 * p.w1 * p.l1 * Math.cos(delta));
-      const num2 = 2 * Math.sin(delta) * (p.w1 * p.w1 * p.l1 * (p.m1 + p.m2)
-        + g * (p.m1 + p.m2) * Math.cos(p.a1) + p.w2 * p.w2 * p.l2 * p.m2 * Math.cos(delta));
-      p.w1 = clamp((p.w1 + (num1 / (p.l1 * denom1)) * dt) * this.damping, -14, 14);
-      p.w2 = clamp((p.w2 + (num2 / (p.l2 * denom1)) * dt) * this.damping, -16, 16);
-      p.a1 += p.w1 * dt;
-      p.a2 += p.w2 * dt;
+      const g = 2.8 * this.gravity;
+      for (const p of this.pendulums) {
+        const n = p.angles.length;
+        for (let l = 0; l < n; l++) {
+          const gravTorque = -(g / Math.max(0.12, p.lengths[l])) * Math.sin(p.angles[l]);
+          let couple = 0;
+          if (l > 0) {
+            const dPrev = p.angles[l - 1] - p.angles[l];
+            couple += 1.65 * Math.sin(dPrev) * (p.omegas[l - 1] * p.omegas[l - 1] * 0.22 + 0.65);
+          }
+          if (l < n - 1) {
+            const dNext = p.angles[l + 1] - p.angles[l];
+            couple += 1.25 * Math.sin(dNext) * (p.omegas[l + 1] * p.omegas[l + 1] * 0.18 + 0.45);
+          }
+          p.omegas[l] = clamp((p.omegas[l] + (gravTorque + couple) * dt) * this.damping, -14, 14);
+        }
+        for (let l = 0; l < n; l++) p.angles[l] += p.omegas[l] * dt;
+      }
       return 0;
     }
 
@@ -224,7 +312,7 @@ export class KinetixPhysicsEngine {
           const dx = o.x - b.x;
           const dy = o.y - b.y;
           const r2 = dx * dx + dy * dy + soft * 2;
-          const f = (G * 0.22 * o.m) / (r2 * Math.sqrt(r2));
+          const f = (G * 0.18 * o.m) / (r2 * Math.sqrt(r2));
           ax += dx * f;
           ay += dy * f;
         }
@@ -285,9 +373,14 @@ export class KinetixPhysicsEngine {
 
   computeMetrics(primary, collision) {
     let speed = 0;
-    if (this.scene === 'pendulum') speed = Math.min(1, (Math.abs(this.p.w1) + Math.abs(this.p.w2)) / 12);
-    else if (this.scene === 'orbit') speed = Math.min(1, Math.hypot(this.bodies[0].vx, this.bodies[0].vy) / 1.8);
-    else speed = Math.min(1, Math.hypot(this.particles[0].vx, this.particles[0].vy) / 1.8);
+    if (this.scene === 'pendulum' && this.pendulums[0]) {
+      const p = this.pendulums[0];
+      speed = Math.min(1, p.omegas.reduce((acc, w) => acc + Math.abs(w), 0) / (6 * p.omegas.length));
+    } else if (this.scene === 'orbit' && this.bodies[0]) {
+      speed = Math.min(1, Math.hypot(this.bodies[0].vx, this.bodies[0].vy) / 1.8);
+    } else if (this.particles[0]) {
+      speed = Math.min(1, Math.hypot(this.particles[0].vx, this.particles[0].vy) / 1.8);
+    }
 
     return {
       x: clamp(primary.x * 0.5 + 0.5, 0, 1),
