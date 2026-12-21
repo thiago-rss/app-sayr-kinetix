@@ -30,6 +30,7 @@ export class KinetixPhysicsEngine {
       { id: 'z2', x: 0.45, y: -0.15, r: 0.16, active: false, noteOffset: 7 }
     ];
     this.nextZoneSeq = 3;
+    this.forceFields = [];
     this.dragTarget = null;
     this.dragZone = null;
     this.initPendulums();
@@ -213,6 +214,20 @@ export class KinetixPhysicsEngine {
   }
 
   endZoneDrag() { this.dragZone = null; }
+
+  addForceField(type = 'attractor', nx, ny) {
+    if (this.forceFields.length >= 6) this.forceFields.shift();
+    const ang = this.forceFields.length * 1.9 + 0.4;
+    const x = typeof nx === 'number' ? clamp(nx, -0.75, 0.75) : Math.cos(ang) * 0.42;
+    const y = typeof ny === 'number' ? clamp(ny, -0.75, 0.75) : Math.sin(ang) * 0.42;
+    const f = { id: 'ff' + Date.now() + Math.random(), type, x, y, r: 0.28, strength: 0.85 };
+    this.forceFields.push(f);
+    return f;
+  }
+
+  clearForceFields() {
+    this.forceFields = [];
+  }
 
   resetScene(sceneName = this.scene) {
     this.scene = sceneName;
@@ -467,6 +482,19 @@ export class KinetixPhysicsEngine {
           ax += dx * f;
           ay += dy * f;
         }
+        // v2.0 Force Fields on orbiting bodies
+        for (const ff of this.forceFields) {
+          const dx = ff.x - b.x;
+          const dy = ff.y - b.y;
+          const d2 = dx * dx + dy * dy + 0.03;
+          const d = Math.sqrt(d2);
+          if (d < ff.r * 2.2) {
+            const mag = (ff.strength * 0.42) / d2;
+            if (ff.type === 'attractor') { ax += (dx / d) * mag; ay += (dy / d) * mag; }
+            else if (ff.type === 'repulsor') { ax -= (dx / d) * mag; ay -= (dy / d) * mag; }
+            else if (ff.type === 'vortex') { ax += (-dy / d) * mag * 1.2; ay += (dx / d) * mag * 1.2; }
+          }
+        }
         b.vx = clamp((b.vx + ax * dt) * this.damping, -2.5, 2.5);
         b.vy = clamp((b.vy + ay * dt) * this.damping, -2.5, 2.5);
         b.x += b.vx * dt;
@@ -485,6 +513,19 @@ export class KinetixPhysicsEngine {
         if (this.dragTarget?.kind === 'particles' && this.dragTarget.idx === i) continue;
         const pt = this.particles[i];
         pt.vy += 0.35 * this.gravity * dt;
+        // v2.0 Force Fields on particles
+        for (const ff of this.forceFields) {
+          const dx = ff.x - pt.x;
+          const dy = ff.y - pt.y;
+          const d2 = dx * dx + dy * dy + 0.03;
+          const d = Math.sqrt(d2);
+          if (d < ff.r * 2.2) {
+            const mag = (ff.strength * 0.35) / d2;
+            if (ff.type === 'attractor') { pt.vx += (dx / d) * mag * dt; pt.vy += (dy / d) * mag * dt; }
+            else if (ff.type === 'repulsor') { pt.vx -= (dx / d) * mag * dt; pt.vy -= (dy / d) * mag * dt; }
+            else if (ff.type === 'vortex') { pt.vx += (-dy / d) * mag * 1.15 * dt; pt.vy += (dx / d) * mag * 1.15 * dt; }
+          }
+        }
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
         pt.vx *= 0.9995;
@@ -515,6 +556,64 @@ export class KinetixPhysicsEngine {
               a.vx -= rel * nx; a.vy -= rel * ny;
               b.vx += rel * nx; b.vy += rel * ny;
               collision = Math.max(collision, Math.min(1, rel * 0.9));
+            }
+          }
+        }
+      }
+    }
+
+    // v2.0 Real Cross-Layer Elastic Collisions (Orbit <-> Particle, Pendulum Tip <-> Orbit/Particle)
+    if (this.activeLayers.orbit && this.activeLayers.particles) {
+      for (const b of this.bodies) {
+        for (const pt of this.particles) {
+          const dx = pt.x - b.x;
+          const dy = pt.y - b.y;
+          const dist = Math.hypot(dx, dy);
+          const minD = pt.r + 0.065;
+          if (dist > 1e-5 && dist < minD) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const rel = (b.vx - pt.vx) * nx + (b.vy - pt.vy) * ny;
+            if (rel > 0) {
+              b.vx -= rel * 0.45 * nx; b.vy -= rel * 0.45 * ny;
+              pt.vx += rel * 0.85 * nx; pt.vy += rel * 0.85 * ny;
+              collision = Math.max(collision, Math.min(1, rel * 0.95));
+            }
+          }
+        }
+      }
+    }
+    if (this.activeLayers.pendulum && (this.activeLayers.orbit || this.activeLayers.particles)) {
+      const chains = this.getPendulumChains();
+      for (let pIdx = 0; pIdx < chains.length; pIdx++) {
+        const tip = chains[pIdx][chains[pIdx].length - 1];
+        const pObj = this.pendulums[pIdx];
+        if (!tip || !pObj) continue;
+        const tipW = pObj.omegas[pObj.omegas.length - 1] || 0;
+        if (this.activeLayers.particles) {
+          for (const pt of this.particles) {
+            const dx = pt.x - tip.x;
+            const dy = pt.y - tip.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1e-5 && dist < pt.r + 0.075) {
+              const nx = dx / dist; const ny = dy / dist;
+              pt.vx = clamp(pt.vx + nx * (0.55 + Math.abs(tipW) * 0.15), -2.3, 2.3);
+              pt.vy = clamp(pt.vy + ny * (0.55 + Math.abs(tipW) * 0.15), -2.3, 2.3);
+              pObj.omegas[pObj.omegas.length - 1] *= 0.88;
+              collision = Math.max(collision, 0.72);
+            }
+          }
+        }
+        if (this.activeLayers.orbit) {
+          for (const b of this.bodies) {
+            const dx = b.x - tip.x;
+            const dy = b.y - tip.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1e-5 && dist < 0.09) {
+              const nx = dx / dist; const ny = dy / dist;
+              b.vx = clamp(b.vx + nx * 0.42, -2.4, 2.4);
+              b.vy = clamp(b.vy + ny * 0.42, -2.4, 2.4);
+              collision = Math.max(collision, 0.65);
             }
           }
         }

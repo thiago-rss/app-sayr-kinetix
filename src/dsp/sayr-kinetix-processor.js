@@ -26,7 +26,7 @@ class SayrKinetixProcessor extends AudioWorkletProcessor {
       this.voices.push({
         active: false, id: '', baseFreq: 220, bendRatio: 1.0,
         phase: 0, phase2: 0, modPhase: 0,
-        env: 0, targetEnv: 0, slide: 0.35, pressure: 0.55,
+        env: 0, targetEnv: 0, slide: 0.35, pressure: 0.55, pan: (i / (MAX_VOICES - 1)) * 0.9 - 0.45,
         svfLow: 0, svfBand: 0,
         ksBuf: new Float32Array(MAX_KS_LEN), ksPtr: 0, ksLen: 220, ksEnergy: 0
       });
@@ -87,6 +87,7 @@ class SayrKinetixProcessor extends AudioWorkletProcessor {
       v.baseFreq = 440 * Math.pow(2, ((msg.note ?? 60) - 69) / 12);
       const vel = Math.max(0.18, Math.min(1, msg.velocity ?? 0.72));
       v.targetEnv = vel;
+      if (typeof msg.pan === 'number') v.pan = Math.max(-0.95, Math.min(0.95, msg.pan));
       if (this.engine === 'karplus') this.exciteKarplus(v, v.baseFreq * v.bendRatio, vel);
     } else if (msg.type === 'noteOff') {
       const v = this.voices.find((x) => x.id === (msg.voiceId || 'main'));
@@ -161,7 +162,7 @@ class SayrKinetixProcessor extends AudioWorkletProcessor {
         v.svfBand += f * high;
         const filtered = v.svfLow;
 
-        const pan = (idx / (MAX_VOICES - 1)) * 0.9 - 0.45;
+        const pan = v.pan ?? ((idx / (MAX_VOICES - 1)) * 0.9 - 0.45);
         sumL += filtered * (0.5 - pan * 0.5);
         sumR += filtered * (0.5 + pan * 0.5);
       }

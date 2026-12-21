@@ -1,6 +1,8 @@
 import { initSayrShell } from './ui/sayr-shell.js';
 import { MidiMpeBus } from './core/midi-mpe-bus.js';
 import { triggerBlobDownload } from './core/file-download.js';
+import { MidiFileRecorder } from './core/midi-file-writer.js';
+import { MasterWavRecorder, SayrSyncBridge, mountStudioPerformanceBar } from './core/sayr-studio-bridge.js';
 import { KinetixPhysicsEngine } from './dsp/physics-engine.js';
 import {
   KINETIX_DEMO_PRESETS,
@@ -10,7 +12,11 @@ import {
 import { KinetixCanvasView } from './ui/kinetix-canvas.js';
 
 const APP_SLUG = 'sayr-kinetix';
-const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sayr-sync-v1') : null;
+const syncBridge = new SayrSyncBridge(APP_SLUG);
+const syncChannel = syncBridge.channel;
+const masterRecorder = new MasterWavRecorder(APP_SLUG);
+const midiFileRec = new MidiFileRecorder(120);
+let cvBroadcastOn = false;
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -259,6 +265,12 @@ function triggerWavSample(exactMidi, velocity) {
 function triggerMicrotonalNoteOn(voiceId, norm01, baseNote, velocity, nowMs) {
   const { midiNote, detuneSemis, bendNorm } = quantizeMicrotonalPitch(norm01, state.scale, baseNote, 48);
   midiBus.sendNoteOn(voiceId, midiNote, velocity);
+  if (midiFileRec.recording && voiceId !== 'drone') {
+    midiFileRec.recordNote(midiNote, Math.round(velocity * 127), 260, 0);
+  }
+  if (workletNode) {
+    workletNode.port.postMessage({ type: 'noteOn', voiceId, note: midiNote, velocity, pan: (norm01 * 2 - 1) * 0.85 });
+  }
   if (voiceId !== 'drone') triggerWavSample(midiNote + detuneSemis, velocity);
   if (Math.abs(bendNorm) > 1e-4) {
     midiBus.sendPitchBend(voiceId, bendNorm, nowMs + 100);
@@ -318,6 +330,7 @@ async function ensureAudioRunning() {
       numberOfOutputs: 1, outputChannelCount: [2]
     });
     workletNode.connect(audioCtx.destination);
+    await masterRecorder.attach(audioCtx, workletNode);
     pushSynthParams();
     triggerMicrotonalNoteOn('drone', 0.5, state.rootNote, 0.6, performance.now());
   }
@@ -339,7 +352,10 @@ async function applyDemoPreset(presetId) {
   if (!preset) return;
   await ensureAudioRunning();
   midiBus.sendAllNotesOff();
-  setScene(preset.scene);
+  if (preset.allLayers) { engine.enableAllLayers(); syncLayerButtons(); }
+  else setScene(preset.scene);
+  if (preset.synthEngine) setSynthEngine(preset.synthEngine);
+  engine.forceFields = Array.isArray(preset.forceFields) ? preset.forceFields.map((f, i) => ({ id: 'ffp' + i, ...f })) : [];
   engine.gravity = preset.gravity;
   rngGrav.value = String(preset.gravity);
   valGrav.textContent = preset.gravity.toFixed(2);
@@ -379,6 +395,14 @@ function tick(nowMs) {
   const alpha = 1 - state.slew * 0.9;
   for (const key of Object.keys(metrics)) {
     state.smoothed[key] += (metrics[key] - state.smoothed[key]) * alpha;
+  }
+  if (cvBroadcastOn) {
+    syncBridge.sendCV({
+      x: state.smoothed.x,
+      y: state.smoothed.y,
+      energy: state.smoothed.kineticEnergy,
+      speed: state.smoothed.speed
+    });
   }
 
   for (const ev of zoneEvents) {
@@ -666,3 +690,80 @@ for (const [rngId, valId, key, targetLayer] of popBindings) {
     engine.setPopulation({ [key]: v });
   });
 }
+
+// v2.0.0 Force Fields + Studio Performance Bar (Live WAV, Live .MID, CV Broadcast, Cenas A-D, MIDI Learn)
+document.getElementById('btn-ff-attractor')?.addEventListener('click', () => {
+  engine.addForceField('attractor');
+  elBadge.textContent = `Atrator adicionado (${engine.forceFields.length})`;
+});
+document.getElementById('btn-ff-repulsor')?.addEventListener('click', () => {
+  engine.addForceField('repulsor');
+  elBadge.textContent = `Repulsor adicionado (${engine.forceFields.length})`;
+});
+document.getElementById('btn-ff-vortex')?.addEventListener('click', () => {
+  engine.addForceField('vortex');
+  elBadge.textContent = `Vórtice adicionado (${engine.forceFields.length})`;
+});
+document.getElementById('btn-ff-clear')?.addEventListener('click', () => {
+  engine.clearForceFields();
+  elBadge.textContent = 'Campos de força limpos';
+});
+
+mountStudioPerformanceBar({
+  appSlug: APP_SLUG,
+  onStatus: (txt) => { elBadge.textContent = txt; },
+  captureSnapshot: () => ({
+    gravity: engine.gravity,
+    damping: engine.damping,
+    slew: state.slew,
+    cutoffHz: state.cutoffHz,
+    resonance: state.resonance,
+    delayMix: state.delayMix,
+    releaseSec: state.releaseSec,
+    pulseBpm: state.pulseBpm
+  }),
+  applySnapshot: (snap) => {
+    if (typeof snap.gravity === 'number') { engine.gravity = snap.gravity; rngGrav.value = String(snap.gravity); valGrav.textContent = snap.gravity.toFixed(2); }
+    if (typeof snap.damping === 'number') { engine.damping = snap.damping; }
+    if (typeof snap.slew === 'number') { state.slew = snap.slew; rngSlew.value = String(snap.slew); valSlew.textContent = snap.slew.toFixed(2); }
+    if (typeof snap.cutoffHz === 'number' && rngCutoff) { state.cutoffHz = snap.cutoffHz; rngCutoff.value = String(snap.cutoffHz); valCutoff.textContent = snap.cutoffHz >= 1000 ? `${(snap.cutoffHz / 1000).toFixed(1)} kHz` : `${Math.round(snap.cutoffHz)} Hz`; }
+    if (typeof snap.resonance === 'number' && rngReso) { state.resonance = snap.resonance; rngReso.value = String(Math.round(snap.resonance * 100)); valReso.textContent = `${Math.round(snap.resonance * 100)}%`; }
+    if (typeof snap.delayMix === 'number' && rngDelay) { state.delayMix = snap.delayMix; rngDelay.value = String(Math.round(snap.delayMix * 100)); valDelay.textContent = `${Math.round(snap.delayMix * 100)}%`; }
+    if (typeof snap.releaseSec === 'number' && rngRelease) { state.releaseSec = snap.releaseSec; rngRelease.value = String(snap.releaseSec); valRelease.textContent = `${snap.releaseSec.toFixed(2)}s`; }
+    pushSynthParams();
+  },
+  onToggleRecordWav: async () => {
+    await ensureAudioRunning();
+    if (!masterRecorder.recording) {
+      masterRecorder.start();
+      elBadge.textContent = '● Gravando WAV 24-bit…';
+      return true;
+    }
+    await masterRecorder.stop(true);
+    elBadge.textContent = 'WAV 24-bit exportado';
+    return false;
+  },
+  onToggleCvLink: (on) => {
+    cvBroadcastOn = on;
+    elBadge.textContent = on ? 'Transmitindo CV → Tape/Body/Optic' : 'Link CV desligado';
+  },
+  extraButtons: [
+    {
+      id: 'btn-rec-mid',
+      label: '● Gravar .MID',
+      onClick: async (btn) => {
+        if (!midiFileRec.recording) {
+          midiFileRec.start();
+          btn.textContent = '■ Baixar .MID';
+          elBadge.textContent = '● Gravando performance MIDI…';
+          return true;
+        }
+        const bytes = midiFileRec.stopAndEncode();
+        triggerBlobDownload(new Blob([bytes], { type: 'audio/midi' }), 'sayr-kinetix-performance.mid');
+        btn.textContent = '● Gravar .MID';
+        elBadge.textContent = '.MID exportado (SMF Type-0)';
+        return false;
+      }
+    }
+  ]
+});

@@ -280,6 +280,38 @@ export class KinetixCanvasView {
     }
     ctx.restore();
 
+    // v2.0 Placeable Force Fields (Attractor / Repulsor / Vortex)
+    if (Array.isArray(this.engine.forceFields)) {
+      for (const ff of this.engine.forceFields) {
+        const fx = cx + ff.x * scale;
+        const fy = cy + ff.y * scale;
+        const fr = ff.r * scale * 0.52;
+        const col = ff.type === 'attractor' ? pal.accent : ff.type === 'repulsor' ? '#e07a5f' : pal.accent2;
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(this.t * (ff.type === 'vortex' ? 1.8 : ff.type === 'attractor' ? -0.7 : 0.7));
+        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, fr);
+        grad.addColorStop(0, col + '55');
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(0, 0, fr, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.4;
+        for (let arm = 0; arm < 3; arm++) {
+          const a0 = (arm / 3) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, fr * 0.65, a0, a0 + 1.1);
+          ctx.stroke();
+        }
+        ctx.fillStyle = pal.ink;
+        ctx.font = '700 9px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ff.type === 'attractor' ? '◉' : ff.type === 'repulsor' ? '✺' : '◎', 0, 0);
+        ctx.restore();
+      }
+    }
+
     // Harmonic Trigger Zones (Engraved Portals)
     for (const z of this.engine.zones) {
       const zx = cx + z.x * scale;

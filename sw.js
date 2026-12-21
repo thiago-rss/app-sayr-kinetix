@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sayr-kinetix-';
-const CACHE_NAME = 'sayr-kinetix-v18';
+const CACHE_NAME = 'sayr-kinetix-v20';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -15,7 +15,11 @@ const PRECACHE_URLS = [
   './src/dsp/physics-engine.js',
   './src/dsp/kinetix-demo-presets.js',
   './src/dsp/sayr-kinetix-processor.js',
-  './src/ui/kinetix-canvas.js'
+  './src/ui/kinetix-canvas.js',
+  './src/core/sayr-studio-bridge.js',
+  './src/dsp/master-recorder-worklet.js',
+  './src/core/wav-encoder.js',
+  './src/core/midi-file-writer.js',
 ];
 
 self.addEventListener('install', (event) => {

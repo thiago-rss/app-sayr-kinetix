@@ -89,6 +89,12 @@
             <button id="btn-reset-scene" type="button">↺ Reset</button>
           </div>
         </div>
+        <div class="row-wrap" aria-label="Campos de força gravitacionais">
+          <button id="btn-ff-attractor" type="button" title="Adicionar campo Atrator">◉ Atrator</button>
+          <button id="btn-ff-repulsor" type="button" title="Adicionar campo Repulsor">✺ Repulsor</button>
+          <button id="btn-ff-vortex" type="button" title="Adicionar campo Vórtice">◎ Vórtice</button>
+          <button id="btn-ff-clear" type="button" title="Limpar campos de força">×</button>
+        </div>
         <div class="knob-grid-2">
           <label class="dream-knob is-micro" data-label="Pêndulos"><strong id="val-pend-count">1</strong><input id="rng-pend-count" type="range" min="1" max="4" step="1" value="1" /><span class="knob-label">Pêndulos</span></label>
           <label class="dream-knob is-micro" data-label="Elos"><strong id="val-pend-links">2</strong><input id="rng-pend-links" type="range" min="2" max="5" step="1" value="2" /><span class="knob-label">Elos</span></label>
@@ -110,10 +116,19 @@
           <button type="button" class="recipe-chip" data-quick-demo="particles-percussive">Colisões</button>
         </div>
         <select id="sel-demo-preset" aria-label="Presets de demonstração">
-          <option value="">Receitas Oníricas…</option>
-          <option value="pendulum-microtonal">Pêndulo Microtonal 24-TET</option>
-          <option value="orbit-drone">Órbita Gravitacional (Drone)</option>
-          <option value="particles-percussive">Câmara Percussiva (Colisões)</option>
+          <option value="">12 Artefatos Físicos…</option>
+          <option value="pendulum-microtonal">1. Pêndulo Microtonal 24-TET</option>
+          <option value="orbit-drone">2. Órbita Gravitacional (Drone)</option>
+          <option value="particles-percussive">3. Câmara Percussiva (Colisões)</option>
+          <option value="vortex-hijaz">4. Vórtice Hijaz (Campo Rotacional)</option>
+          <option value="hybrid-collider">5. Colisor Híbrido (3 Camadas)</option>
+          <option value="zero-g-crystal">6. Cristal em Gravidade Zero</option>
+          <option value="double-whip">7. Chicote Caótico (5 Elos FM)</option>
+          <option value="nebula-pad">8. Nebulosa Lenta (Pad Subtrativo)</option>
+          <option value="saba-attractor">9. Atrator Saba (4ª Diminuta)</option>
+          <option value="binary-storm">10. Tempestade Binária</option>
+          <option value="bayati-pendula">11. Pêndulos Bayati (Corda)</option>
+          <option value="cosmic-clockwork">12. Relojoaria Cósmica (Vórtices)</option>
         </select>
         <select id="sel-kinetix-sample" aria-label="Amostra WAV para disparo de colisões">
           <option value="">Sampler .WAV: Desligado</option>
