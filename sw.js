@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sayr-kinetix-';
-const CACHE_NAME = 'sayr-kinetix-v20';
+const CACHE_NAME = 'sayr-kinetix-v21';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const PRECACHE_URLS = [
   './src/ui/kinetix-canvas.js',
   './src/core/sayr-studio-bridge.js',
   './src/dsp/master-recorder-worklet.js',
+  './src/core/sayr-wave4-engine.js',
   './src/core/wav-encoder.js',
   './src/core/midi-file-writer.js',
 ];

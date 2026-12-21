@@ -3,6 +3,7 @@ import { MidiMpeBus } from './core/midi-mpe-bus.js';
 import { triggerBlobDownload } from './core/file-download.js';
 import { MidiFileRecorder } from './core/midi-file-writer.js';
 import { MasterWavRecorder, SayrSyncBridge, mountStudioPerformanceBar } from './core/sayr-studio-bridge.js';
+import { Binaural3DStage, LiveAudioInput, exportSfzBundle, mountWave4SuiteBridge } from './core/sayr-wave4-engine.js';
 import { KinetixPhysicsEngine } from './dsp/physics-engine.js';
 import {
   KINETIX_DEMO_PRESETS,
@@ -15,6 +16,10 @@ const APP_SLUG = 'sayr-kinetix';
 const syncBridge = new SayrSyncBridge(APP_SLUG);
 const syncChannel = syncBridge.channel;
 const masterRecorder = new MasterWavRecorder(APP_SLUG);
+const binauralStage = new Binaural3DStage();
+const liveInput = new LiveAudioInput();
+let liveInRaf = null;
+let lastLiveOnsetMs = 0;
 const midiFileRec = new MidiFileRecorder(120);
 let cvBroadcastOn = false;
 
@@ -329,8 +334,8 @@ async function ensureAudioRunning() {
     workletNode = new AudioWorkletNode(audioCtx, 'sayr-kinetix-processor', {
       numberOfOutputs: 1, outputChannelCount: [2]
     });
-    workletNode.connect(audioCtx.destination);
-    await masterRecorder.attach(audioCtx, workletNode);
+    const stageOut = binauralStage.attach(audioCtx, workletNode, audioCtx.destination);
+    await masterRecorder.attach(audioCtx, stageOut);
     pushSynthParams();
     triggerMicrotonalNoteOn('drone', 0.5, state.rootNote, 0.6, performance.now());
   }
@@ -766,4 +771,105 @@ mountStudioPerformanceBar({
       }
     }
   ]
+});
+
+
+// ── Onda 4: Live In (Envelope → Impulso Físico), Binaural 3D HRTF, SFZ/.sayrinst e Sync de Suite ──
+mountWave4SuiteBridge({
+  appSlug: APP_SLUG,
+  liveInLabel: '🎙 Mic→Impulso',
+  sfzLabel: '📦 SFZ/.sayrinst',
+  onToggleLiveIn: async (btn) => {
+    try {
+      await ensureAudio();
+      if (!liveInput.active) {
+        await liveInput.start(audioCtx);
+        btn.textContent = '■ Mic Ativo';
+        elBadge.textContent = 'Mic/Oud excitando a física ao vivo…';
+        const poll = () => {
+          if (!liveInput.active) return;
+          const rms = liveInput.getRmsLevel();
+          const now = performance.now();
+          if (rms > 0.06 && now - lastLiveOnsetMs > 160) {
+            lastLiveOnsetMs = now;
+            const boost = Math.min(2.2, 0.7 + rms * 5.0);
+            if (typeof engine.exciteAll === 'function') engine.exciteAll(boost);
+          }
+          liveInRaf = requestAnimationFrame(poll);
+        };
+        liveInRaf = requestAnimationFrame(poll);
+        return true;
+      }
+      if (liveInRaf) cancelAnimationFrame(liveInRaf);
+      liveInput.stop();
+      btn.textContent = '🎙 Mic→Impulso';
+      elBadge.textContent = 'Mic→Impulso desativado';
+      return false;
+    } catch (err) {
+      liveInput.stop();
+      elBadge.textContent = err?.message || 'Permissão de microfone recusada';
+      return false;
+    }
+  },
+  onToggleBinaural: async (enabled) => {
+    await ensureAudio();
+    binauralStage.setEnabled(enabled);
+    elBadge.textContent = enabled ? 'Binaural 3D HRTF ativo' : 'Binaural 3D desativado';
+    return enabled;
+  },
+  onExportSfzStems: async () => {
+    const sr = audioCtx ? audioCtx.sampleRate : 48000;
+    const len = sr * 4;
+    const left = new Float32Array(len);
+    const right = new Float32Array(len);
+    const rootHz = 440 * Math.pow(2, ((state.rootNote || 60) - 69) / 12);
+    const ratios = [1, 1.5, 2.0, 2.5];
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      const env = Math.exp(-t * 1.15) * Math.min(1, t * 40);
+      let sL = 0;
+      let sR = 0;
+      for (let k = 0; k < ratios.length; k++) {
+        const v = Math.sin(2 * Math.PI * rootHz * ratios[k] * t) * (0.28 / (k + 1));
+        sL += v * (k % 2 === 0 ? 0.85 : 0.45);
+        sR += v * (k % 2 === 0 ? 0.45 : 0.85);
+      }
+      left[i] = Math.tanh(sL * env * 1.3);
+      right[i] = Math.tanh(sR * env * 1.3);
+    }
+    exportSfzBundle({
+      appSlug: APP_SLUG,
+      presetName: selDemoPreset?.value || 'kinetix-voice',
+      channels: [left, right],
+      sampleRate: sr,
+      rootNote: state.rootNote || 60,
+      loopMode: 'no_loop',
+      metadata: { scale: state.scale, gravity: state.gravity }
+    });
+    elBadge.textContent = 'SFZ + WAV + .sayrinst exportados';
+  },
+  onClockTick: (msg) => {
+    if (msg.beat && typeof engine.exciteAll === 'function' && msg.beat % 4 === 0) {
+      engine.exciteAll(0.65);
+    }
+  },
+  onMacroXY: (msg) => {
+    if (typeof msg.x === 'number') {
+      state.gravity = Number((0.15 + msg.x * 1.65).toFixed(2));
+      if (engine.setGravity) engine.setGravity(state.gravity);
+    }
+    if (typeof msg.y === 'number' && Array.isArray(engine.forceFields)) {
+      for (const ff of engine.forceFields) ff.strength = 0.25 + msg.y * 1.5;
+    }
+  },
+  onBinauralUpdate: (msg) => {
+    if (typeof msg.enabled === 'boolean') binauralStage.setEnabled(msg.enabled);
+    binauralStage.setSpatial(msg);
+  },
+  onSetlistRecall: (cue) => {
+    if (cue?.presetId && typeof applyDemoPreset === 'function') applyDemoPreset(cue.presetId);
+  },
+  onThemeSync: (themeId) => {
+    document.documentElement.dataset.theme = themeId;
+  }
 });
